@@ -59,6 +59,7 @@ use TYPO3\CMS\Core\Type\Bitmask\Permission;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Versioning\VersionState;
 use TYPO3\CMS\VisualEditor\Backend\View\PageEditViewMode;
+use TYPO3\CMS\VisualEditor\BackwardsCompatibility\AssetCspOption;
 use TYPO3\CMS\VisualEditor\Service\AllowedOriginService;
 
 use function array_column;
@@ -259,9 +260,7 @@ final class PageEditController
             [
                 'type' => 'text/javascript',
             ],
-            [
-                'useNonce' => true,
-            ],
+            AssetCspOption::forMajorVersion($this->typo3Version->getMajorVersion()),
         );
 
         $view->assignMultiple([

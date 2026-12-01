@@ -18,6 +18,7 @@ use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 use TYPO3\CMS\Core\Site\Entity\SiteLanguage;
 use TYPO3\CMS\Frontend\Page\PageInformation;
+use TYPO3\CMS\VisualEditor\BackwardsCompatibility\AssetCspOption;
 
 use function method_exists;
 
@@ -112,9 +113,7 @@ if (window.parent === window && window.veInfo) {
                 [
                     'type' => 'text/javascript',
                 ],
-                [
-                    'useNonce' => true,
-                ],
+                AssetCspOption::forMajorVersion($this->typo3Version->getMajorVersion()),
             );
         }
     }
