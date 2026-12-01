@@ -160,9 +160,9 @@ export class VeEditableRichText extends LitElement {
       return;
     }
 
-    const ctrlPressed = e.ctrlKey || e.metaKey;
+    const ctrlClick = e.button === 0 && (e.ctrlKey || e.metaKey);
     const middleClick = e.button === 1;
-    if (ctrlPressed || middleClick) {
+    if (ctrlClick || middleClick) {
       e.preventDefault();
       aTag.href = aTag.dataset.veHref;
 

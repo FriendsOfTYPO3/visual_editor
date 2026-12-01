@@ -193,6 +193,16 @@ test('ve-editable-rich-text inside a link follows the link on middle click', asy
   await page.close();
 });
 
+test('ve-editable-rich-text inside a link does not follow the link on Ctrl right click', async () => {
+  const {page, pageErrors} = await openLinkedRichText();
+
+  await page.locator('ve-editable-rich-text p').click({button: 'right', modifiers: ['Control']});
+
+  assert.equal(await getLocationHash(page), '');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
 test('ve-editable-rich-text restores the link when the pointer leaves the field', async () => {
   const {page, pageErrors} = await openLinkedRichText();
 
