@@ -62,8 +62,12 @@
   },
   "extra": {
     "typo3/cms": {
+      "Package": {
+        "providesPackages": {}
+      },
       "cms-package-dir": "{$vendor-dir}/typo3/cms",
-      "extension-key": "visual_editor"
+      "extension-key": "visual_editor",
+      "version": "dev-"
     }
   },
   "scripts": {
