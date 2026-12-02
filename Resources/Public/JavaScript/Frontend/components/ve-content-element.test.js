@@ -443,3 +443,76 @@ test('ve-content-element casts no shadow of its action bar over the content elem
   assert.deepEqual(colors, colors.map(() => 'rgb(255, 255, 255)'));
   await page.close();
 });
+
+// two children, because ve-content-element replaces a single child with itself
+const hiddenElement = `
+  <button id="before">before</button>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px;">
+    <p id="text" contenteditable="true">Text</p>
+    <p>More text</p>
+  </ve-content-element>
+  <div id="outside" style="height: 200px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{opacity: string, backgroundImage: string, backdropFilter: string, badge: string}>}
+ */
+async function getHiddenOverlay(page) {
+  return page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
+    const overlay = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
+    return {
+      opacity: overlay.opacity,
+      backgroundImage: overlay.backgroundImage.split('(')[0],
+      backdropFilter: overlay.backdropFilter,
+      badge: getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity,
+    };
+  });
+}
+
+test('ve-content-element shows the stripes over a hidden content element', async () => {
+  const page = await openPage(hiddenElement);
+
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '1', backgroundImage: 'repeating-linear-gradient', backdropFilter: 'saturate(0)', badge: '1'});
+  await page.close();
+});
+
+test('ve-content-element removes the stripes of a hidden content element under the mouse, so its text is easy to read', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.hover('#text');
+
+  // the badge still shows that the content element is hidden
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '0', backgroundImage: 'repeating-linear-gradient', backdropFilter: 'saturate(0)', badge: '1'});
+  await page.close();
+});
+
+test('ve-content-element removes the stripes of a hidden content element while a text field in it has the focus', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.click('#text');
+  await leaveWithMouse(page);
+
+  assert.equal((await getHiddenOverlay(page)).opacity, '0');
+  await page.close();
+});
+
+test('ve-content-element shows the stripes of a hidden content element again when the mouse leaves', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.hover('#text');
+  await leaveWithMouse(page);
+
+  assert.equal((await getHiddenOverlay(page)).opacity, '1');
+  await page.close();
+});
+
+test('a site changes the overlay of a hidden content element with custom properties', async () => {
+  // like a site with black and white images, where a light tint is enough and a gray filter changes nothing
+  const page = await openPage(`<style>:root {--ve-hidden-background: linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)); --ve-hidden-filter: blur(1px);}</style>${hiddenElement}`);
+
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '1', backgroundImage: 'linear-gradient', backdropFilter: 'blur(1px)', badge: '1'});
+  await page.close();
+});

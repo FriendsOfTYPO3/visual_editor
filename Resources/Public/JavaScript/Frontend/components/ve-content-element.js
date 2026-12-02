@@ -422,7 +422,7 @@ export class VeContentElement extends LitElement {
           ></ve-drop-zone>`
           : ''
       }
-      <div class="border${this.isHidden ? ' hidden' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
+      <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
       ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame"></div>` : ''}
     `;
   }
@@ -452,15 +452,18 @@ export class VeContentElement extends LitElement {
       transition: 0.2s, box-shadow 0.2s, background-image 0.2s, backdrop-filter 0.2s;
     }
 
-    .border.hidden {
-      background: repeating-linear-gradient(
-        -45deg,
-        rgba(128, 128, 128, 0.35),
-        rgba(128, 128, 128, 0.35) 12px,
-        rgba(128, 128, 128, 0.2) 12px,
-        rgba(128, 128, 128, 0.2) 24px
-      );
-      backdrop-filter: saturate(0%);
+    .border.hidden::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--ve-hidden-background);
+      backdrop-filter: var(--ve-hidden-filter);
+      transition: opacity 0.2s;
+    }
+
+    /* the editor reads and edits the content, the badge still shows that the element is hidden */
+    .border.hidden.active::before {
+      opacity: 0;
     }
 
     .border.hidden::after {
