@@ -107,7 +107,7 @@
                 <target>Inhaltselement bearbeiten</target>
             </trans-unit>
             <trans-unit id="frontend.showContentElement">
-                <target>Inhaltselement anzeigen</target>
+                <target>Sichtbar</target>
             </trans-unit>
             <trans-unit id="frontend.deleteContentElement">
                 <target>Inhaltselement löschen</target>

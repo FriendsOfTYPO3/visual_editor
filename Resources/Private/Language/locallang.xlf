@@ -107,7 +107,7 @@
                 <source>Edit content element</source>
             </trans-unit>
             <trans-unit id="frontend.showContentElement">
-                <source>Show content element</source>
+                <source>Visible</source>
             </trans-unit>
             <trans-unit id="frontend.deleteContentElement">
                 <source>Delete content element</source>
