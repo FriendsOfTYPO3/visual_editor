@@ -22,6 +22,12 @@
             <trans-unit id="save.changes">
                 <target>%d Änderungen speichern</target>
             </trans-unit>
+            <trans-unit id="save.succeeded.change">
+                <target>1 Änderung gespeichert</target>
+            </trans-unit>
+            <trans-unit id="save.succeeded.changes">
+                <target>%d Änderungen gespeichert</target>
+            </trans-unit>
             <trans-unit id="save.failed">
                 <target>Fehler beim Speichern</target>
             </trans-unit>
