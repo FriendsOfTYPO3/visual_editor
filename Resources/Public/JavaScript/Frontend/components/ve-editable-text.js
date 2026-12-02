@@ -640,8 +640,7 @@ export class VeEditableText extends LitElement {
     .slot:hover:not(:focus):not(.highlighted) {
       background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent);
       outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
-      outline-offset: calc(-1 * var(--ve-ring-width));
-      --ve-field-ring: var(--ve-ring-light);
+      --ve-field-ring: 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
     }
 
     .slot:focus,

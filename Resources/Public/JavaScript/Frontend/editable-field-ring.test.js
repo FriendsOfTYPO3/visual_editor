@@ -42,7 +42,7 @@ const pageHtml = `<!doctype html>
   <div style="height: 73.1px;"></div>
   <div style="margin: 0 47.1px;">
     <h2 style="margin: 0 0 20px;"><ve-editable-text id="text" name="header" table="tt_content" uid="1" class="ve-block" value="Header">Header</ve-editable-text></h2>
-    <ve-editable-rich-text id="richText" style="display: block;"><div class="ck-content" style="padding: 4px;"><p style="margin: 0;">Text</p></div></ve-editable-rich-text>
+    <ve-editable-rich-text id="richText" style="display: block;"><div class="ck-content" contenteditable="true" style="padding: 4px;"><p style="margin: 0;">Text</p></div></ve-editable-rich-text>
   </div>
 </body>
 </html>`;
@@ -206,3 +206,35 @@ test('the hover ring of ve-editable-rich-text has edges with the same width on a
   assert.deepEqual(await getEdgeWidthsOfRing(page, 'richText'), {top: 2, right: 2, bottom: 2, left: 2});
   await page.close();
 });
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} id
+ * @returns {Promise<{focused: boolean, outlineOffset: string, outlineWidth: string, borderRadius: string}>}
+ */
+async function getRingGeometry(page, id) {
+  return page.evaluate(async (id) => {
+    const element = document.getElementById(id);
+    const field = element.shadowRoot?.querySelector('.slot') ?? element.querySelector('.ck-content');
+    await Promise.all((element.shadowRoot?.getAnimations() ?? []).map(animation => animation.finished));
+    const style = getComputedStyle(field);
+    return {focused: field.matches(':focus'), outlineOffset: style.outlineOffset, outlineWidth: style.outlineWidth, borderRadius: style.borderRadius};
+  }, id);
+}
+
+for (const [id, selector] of [['text', '#text'], ['richText', '#richText .ck-content']]) {
+  test(`the hover ring of #${id} has the corners of its focus ring`, async () => {
+    const page = await openPage();
+
+    await page.hover(selector);
+    const hover = await getRingGeometry(page, id);
+    await page.evaluate((id) => {
+      const element = document.getElementById(id);
+      (element.shadowRoot?.querySelector('.slot') ?? element.querySelector('.ck-content')).focus();
+    }, id);
+    const focus = await getRingGeometry(page, id);
+
+    assert.deepEqual({...hover, focused: true}, focus);
+    await page.close();
+  });
+}

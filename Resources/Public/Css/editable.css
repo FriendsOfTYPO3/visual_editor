@@ -2,12 +2,12 @@
  * Shared by all editable fields (also read inside the shadow DOM of <ve-editable-text>).
  *
  * The hover ring is a dashed line of accent dashes on a light line: one of the two always stands out from the
- * page behind it, light or dark. It is a dashed outline on an inset shadow, inside the padding of the field:
- * both follow the round corners, and the browser gives each edge of an outline the same width.
+ * page behind it, light or dark. It is a dashed outline on a shadow of the same width, at the position of the
+ * focus ring: both follow the round corners, and the browser gives each edge of an outline the same width.
  */
 :root {
   --ve-ring-width: 2px;
-  --ve-ring-light: inset 0 0 0 var(--ve-ring-width) color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
+  --ve-ring-light: color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
 
   /* light and accent stripes: one of them always shows on the page behind */
   --ve-empty-hatch: repeating-linear-gradient(
@@ -46,8 +46,7 @@ ve-editable-rich-text .ck-content.ck-content.ck-content {
 ve-editable-rich-text:not([highlighted]) .ck-content.ck-content.ck-content:hover:not(:focus) {
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent) !important;
   outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe) !important;
-  outline-offset: calc(-1 * var(--ve-ring-width)) !important;
-  --ve-field-ring: var(--ve-ring-light);
+  --ve-field-ring: 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
 }
 
 ve-editable-rich-text .ck-content.ck-content.ck-content:focus,
@@ -182,7 +181,7 @@ img[data-veedit] {
   /* the ring of a text field */
   outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
   outline-offset: calc(-1 * var(--ve-ring-width));
-  box-shadow: var(--ve-ring-light);
+  box-shadow: inset 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
 }
 
 *:has(> img[data-veedit]:hover:not(:focus-visible))::before {
