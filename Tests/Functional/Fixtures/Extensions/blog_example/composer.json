@@ -8,7 +8,11 @@
 	},
 	"extra": {
 		"typo3/cms": {
-			"extension-key": "blog_example"
+			"extension-key": "blog_example",
+			"version": "14.2.0",
+			"Package": {
+				"providesPackages": {}
+			}
 		}
 	},
 	"autoload": {

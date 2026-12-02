@@ -15,6 +15,7 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 final class EditModeMiddlewareTest extends FunctionalTestCase
 {
     protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
         'workspaces',
     ];
 

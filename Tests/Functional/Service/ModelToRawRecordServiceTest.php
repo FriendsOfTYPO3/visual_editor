@@ -18,6 +18,10 @@ use TYPO3Tests\BlogExample\Domain\Repository\PostRepository;
 
 final class ModelToRawRecordServiceTest extends FunctionalTestCase
 {
+    protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
+    ];
+
     protected array $testExtensionsToLoad = [
         __DIR__ . '/../Fixtures/Extensions/blog_example',
         'typo3conf/ext/visual_editor',
