@@ -113,12 +113,12 @@ async function openPage(imageStyle = '') {
 async function getHighlight(page) {
   return page.evaluate(() => {
     const image = document.getElementById('image');
-    const frame = document.getElementById('frame');
+    const highlight = document.querySelector('ve-image-highlight');
     return {
       focused: document.activeElement === image,
       outlineColor: getComputedStyle(image).outlineColor,
-      tintOpacity: getComputedStyle(frame, '::before').opacity,
-      pencilOpacity: getComputedStyle(frame, '::after').opacity,
+      tintOpacity: getComputedStyle(highlight, '::before').opacity,
+      pencilOpacity: getComputedStyle(highlight, '::after').opacity,
     };
   });
 }
@@ -163,7 +163,53 @@ test('an editable image with round corners shows a highlight with the same corne
 
   await page.hover('#image');
 
-  const corners = await page.evaluate(() => getComputedStyle(document.getElementById('frame'), '::before').borderRadius);
+  const corners = await page.evaluate(() => getComputedStyle(document.querySelector('ve-image-highlight'), '::before').borderRadius);
   assert.equal(corners, '50%');
+  await page.close();
+});
+
+// like Bootstrap .ratio, which keeps the height with the ::before of the parent, and a hero with a dark ::before
+const imagesInParentsWithPseudoElements = `
+  <style>
+    .ratio {position: relative; width: 400px;}
+    .ratio::before {display: block; padding-top: 56.25%; content: "";}
+    .ratio > img {position: absolute; top: 0; left: 0; width: 100%; height: 100%;}
+    .hero {position: relative; width: 400px;}
+    .hero::after {content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); pointer-events: none;}
+  </style>
+  <div class="ratio" id="ratio"><img id="ratioImage" data-veedit="${veedit}" src="${imageSource}" alt=""></div>
+  <div class="hero" id="hero"><img id="heroImage" data-veedit="${veedit}" width="400" height="200" src="${imageSource}" alt="" style="display: block;"></div>`;
+
+test('an editable image does not change the ::before and ::after of its parent', async () => {
+  const page = await openPage();
+  await page.evaluate((html) => {
+    document.body.insertAdjacentHTML('beforeend', html);
+  }, imagesInParentsWithPseudoElements);
+
+  await page.hover('#heroImage');
+
+  const parents = await page.evaluate(() => ({
+    ratioHeight: document.getElementById('ratio').getBoundingClientRect().height,
+    heroOverlay: getComputedStyle(document.getElementById('hero'), '::after').backgroundColor,
+  }));
+  assert.deepEqual(parents, {ratioHeight: 225, heroOverlay: 'rgba(0, 0, 0, 0.5)'});
+  await page.close();
+});
+
+test('the highlight lies over the image under the mouse when two editable images have the same parent', async () => {
+  const page = await openPage();
+  await page.evaluate((html) => {
+    document.getElementById('frame').insertAdjacentHTML('beforeend', html);
+  }, `<img id="second" data-veedit="${veedit}" width="200" height="100" src="${imageSource}" alt="">`);
+  await page.evaluate(async () => {
+    const {initializeImageHandling} = await import('@typo3/visual-editor/Frontend/initialize-image-handling');
+    initializeImageHandling();
+  });
+
+  await page.hover('#image');
+
+  const rects = await page.evaluate(() => [document.getElementById('image'), document.querySelector('ve-image-highlight')]
+    .map(element => JSON.stringify(element.getBoundingClientRect())));
+  assert.equal(rects[1], rects[0]);
   await page.close();
 });
