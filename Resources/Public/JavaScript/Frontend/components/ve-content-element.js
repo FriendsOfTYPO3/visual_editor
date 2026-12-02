@@ -490,7 +490,8 @@ export class VeContentElement extends LitElement {
       left: var(--ve-frame-left, 0px);
       width: var(--ve-frame-width, 100%);
       height: var(--ve-frame-height, 100%);
-      z-index: 10;
+      /* over the page, for example over a header that lies over a hero image, and below the action bar that sits on it */
+      z-index: 10099;
       pointer-events: none;
       box-sizing: border-box;
       /* Drawn inside: the area around the cut-out is dimmed by the spotlight, a line outside would be dimmed with it.
