@@ -216,6 +216,8 @@ test('the highlight lies over the image under the mouse when two editable images
 
 test('the highlight lies over an image in a fixed header after the page scrolls', async () => {
   const page = await openPage();
+  // the mouse starts at the top left corner, where the header comes, and the logo would get the pointer before its listener
+  await page.mouse.move(790, 590);
   await page.evaluate((html) => {
     document.body.insertAdjacentHTML('beforeend', html);
   }, `<header style="position: fixed; top: 0; left: 0; right: 0;"><img id="logo" data-veedit="${veedit}" width="200" height="50" src="${imageSource}" alt=""></header>
