@@ -35,7 +35,7 @@ export class VeContentElement extends LitElement {
 
     showHidden: {type: Boolean, state: true, attribute: false},
     isHovered: {type: Boolean, state: true, attribute: false},
-    isFocusWithin: {type: Boolean, state: true, attribute: false},
+    isFocusVisibleWithin: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
     showElementOverlay: {type: Boolean, attribute: false},
   };
@@ -98,9 +98,9 @@ export class VeContentElement extends LitElement {
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved = null;
     this.showHidden = showHiddenActive.get();
-    this.isFocusWithin = false;
+    this.isFocusVisibleWithin = false;
     this.resizeObserver = new ResizeObserver(() => {
-      if (this.isHovered || this.isFocusWithin) {
+      if (this.isHovered || this.isFocusVisibleWithin) {
         this.#updateFrame();
       }
     });
@@ -124,11 +124,12 @@ export class VeContentElement extends LitElement {
         setTimeout(calculateAllDebounced);
       }, HOVER_LEAVE_DELAY);
     });
-    this.addEventListener('focusin', () => {
-      this.isFocusWithin = true;
+    this.addEventListener('focusin', (event) => {
+      // a click also focuses an image, and the edit sidebar gives the focus back when it closes
+      this.isFocusVisibleWithin = event.composedPath()[0].matches(':focus-visible');
     });
     this.addEventListener('focusout', () => {
-      this.isFocusWithin = false;
+      this.isFocusVisibleWithin = false;
     });
   }
 
@@ -244,7 +245,7 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   willUpdate(changedProperties) {
-    if ((changedProperties.has('isHovered') || changedProperties.has('isFocusWithin')) && (this.isHovered || this.isFocusWithin)) {
+    if ((changedProperties.has('isHovered') || changedProperties.has('isFocusVisibleWithin')) && (this.isHovered || this.isFocusVisibleWithin)) {
       this.#updateFrame();
     }
   }
@@ -335,7 +336,7 @@ export class VeContentElement extends LitElement {
    */
   updated(changedProperties) {
     // the spotlight cuts a hole around the visible action bar, so it needs to know when that changes
-    if (changedProperties.has('isHovered') || changedProperties.has('isFocusWithin') || changedProperties.has('isHidden')) {
+    if (changedProperties.has('isHovered') || changedProperties.has('isFocusVisibleWithin') || changedProperties.has('isHidden')) {
       window.dispatchEvent(new CustomEvent('ve-spotlight-refresh'));
     }
     // hide the whole element when "Show hidden" is off and this element is hidden
@@ -351,9 +352,9 @@ export class VeContentElement extends LitElement {
     const actionBar = html`
       <ve-drag-handle
         table="${this.table}" uid="${this.uid}" CType="${this.CType}"
-        class="action-bar${this.isHidden ? ' hidden' : ''}${this.dragInProgress ? ' dragAndDropActive' : ''}${(this.isHovered || this.isFocusWithin) ? ' hovered' : ''}"
+        class="action-bar${this.isHidden ? ' hidden' : ''}${this.dragInProgress ? ' dragAndDropActive' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' hovered' : ''}"
         isActive="${(this.canBeMoved && this.hasContentAreaAsParent) ? 'true' : 'false'}"
-        ?data-ve-cutout="${this.isHidden || this.isHovered || this.isFocusWithin}"
+        ?data-ve-cutout="${this.isHidden || this.isHovered || this.isFocusVisibleWithin}"
         role="region"
         aria-label="${lll('frontend.actionBar')}"
       >
@@ -422,7 +423,7 @@ export class VeContentElement extends LitElement {
           : ''
       }
       <div class="border${this.isHidden ? ' hidden' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
-      ${(this.isHovered || this.isFocusWithin) ? html`<div class="frame"></div>` : ''}
+      ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame"></div>` : ''}
     `;
   }
 
@@ -550,8 +551,7 @@ export class VeContentElement extends LitElement {
 
     /* The action bar appears at once. The spotlight cuts a hole around it as soon as it is hovered, so a fade-in would
        show the bright page through the hole. Fading out is fine, the hole is closed by then. */
-    .action-bar.hovered,
-    .action-bar:focus-within {
+    .action-bar.hovered {
       opacity: 1;
       pointer-events: initial;
       transition: none;
