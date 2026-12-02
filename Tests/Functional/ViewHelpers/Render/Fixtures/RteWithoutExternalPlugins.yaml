@@ -1,0 +1,7 @@
+# Preset without editor.externalPlugins (and without imports), like a minimal project preset
+editor:
+  config:
+    toolbar:
+      items:
+        - bold
+        - italic

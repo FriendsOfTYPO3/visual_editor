@@ -338,8 +338,8 @@ final class TextViewHelper extends AbstractViewHelper
             placeholder: '',
             readOnly: false,
             data: $rawRecord->toArray(),
-            additionalConfiguration: $richtextConfiguration['editor']['config'],
-            externalPlugins: $richtextConfiguration['editor']['externalPlugins'],
+            additionalConfiguration: $richtextConfiguration['editor']['config'] ?? [],
+            externalPlugins: $richtextConfiguration['editor']['externalPlugins'] ?? [],
         );
 
         $config = $this->richTextConfigurationService->resolveCkEditorConfiguration($richTextConfigurationServiceDto);
