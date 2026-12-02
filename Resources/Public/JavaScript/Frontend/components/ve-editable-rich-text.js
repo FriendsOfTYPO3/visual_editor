@@ -8,6 +8,7 @@ import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handle
 import {showEmptyActive} from '@typo3/visual-editor/Shared/local-stores';
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
+import {handleLinkAroundEditable} from '@typo3/visual-editor/Frontend/link-around-editable';
 
 /**
  * Styles are in editable.css
@@ -45,14 +46,11 @@ export class VeEditableRichText extends LitElement {
     this.onShowEmptyChange = this.#onShowEmptyChange.bind(this);
     this.onDragInProgressChange = this.#onDragInProgressChange.bind(this);
     this.onSyncEditableFieldFocus = this.#onSyncEditableFieldFocus.bind(this);
-    this.onMousedown = this.#onMousedown.bind(this);
-    this.onMouseover = this.#onMouseover.bind(this);
-    this.onMouseout = this.#onMouseout.bind(this);
-    this.onContextmenu = this.#onContextmenu.bind(this);
     this.onEditableFocus = this.#onEditableFocus.bind(this);
     this.onEditableBlur = this.#onEditableBlur.bind(this);
     this.editableElement = null;
     this.unsubscribeSyncEditableFieldFocus = null;
+    this.removeLinkHandling = null;
   }
 
   connectedCallback() {
@@ -63,10 +61,7 @@ export class VeEditableRichText extends LitElement {
     }
     this.empty = this.value === '';
 
-    this.addEventListener('mousedown', this.onMousedown);
-    this.addEventListener('mouseover', this.onMouseover);
-    this.addEventListener('mouseout', this.onMouseout);
-    this.addEventListener('contextmenu', this.onContextmenu);
+    this.removeLinkHandling = handleLinkAroundEditable(this);
     dataHandlerStore.addEventListener('change', this.onDataHandlerChange);
     showEmptyActive.addEventListener('change', this.onShowEmptyChange);
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
@@ -74,10 +69,8 @@ export class VeEditableRichText extends LitElement {
   }
 
   disconnectedCallback() {
-    this.removeEventListener('mousedown', this.onMousedown);
-    this.removeEventListener('mouseover', this.onMouseover);
-    this.removeEventListener('mouseout', this.onMouseout);
-    this.removeEventListener('contextmenu', this.onContextmenu);
+    this.removeLinkHandling?.();
+    this.removeLinkHandling = null;
     dataHandlerStore.removeEventListener('change', this.onDataHandlerChange);
     showEmptyActive.removeEventListener('change', this.onShowEmptyChange);
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
@@ -138,65 +131,6 @@ export class VeEditableRichText extends LitElement {
       this.style.display = '';
       this.parentElement.display = '';
     }
-  }
-
-  #getClosestAnchor() {
-    const aTag = this.closest('a');
-    if (!(aTag instanceof HTMLAnchorElement)) {
-      return null;
-    }
-    aTag.dataset.veHref = aTag.dataset.veHref || aTag.href;
-    return aTag;
-  }
-
-  /**
-   * A link around the field only works with the middle mouse button or Ctrl/Cmd + click, like in ve-editable-text.
-   *
-   * @param {MouseEvent} e
-   */
-  #onMousedown(e) {
-    const aTag = this.#getClosestAnchor();
-    if (!aTag) {
-      return;
-    }
-
-    const ctrlClick = e.button === 0 && (e.ctrlKey || e.metaKey);
-    const middleClick = e.button === 1;
-    if (ctrlClick || middleClick) {
-      e.preventDefault();
-      aTag.href = aTag.dataset.veHref;
-
-      const target = aTag.target;
-      aTag.target = '_self';
-      aTag.click();
-
-      setTimeout(() => {
-        aTag.target = target;
-        aTag.removeAttribute('href');
-      });
-    }
-  }
-
-  #onMouseover() {
-    const aTag = this.#getClosestAnchor();
-    aTag?.removeAttribute('href');
-  }
-
-  #onMouseout() {
-    const aTag = this.#getClosestAnchor();
-    if (aTag) {
-      aTag.href = aTag.dataset.veHref;
-    }
-  }
-
-  #onContextmenu() {
-    const aTag = this.#getClosestAnchor();
-    if (!aTag) {
-      return;
-    }
-
-    aTag.href = aTag.dataset.veHref;
-    setTimeout(() => aTag.removeAttribute('href'));
   }
 
   #onDataHandlerChange(event) {

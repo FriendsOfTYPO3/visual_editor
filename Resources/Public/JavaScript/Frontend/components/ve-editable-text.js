@@ -9,6 +9,7 @@ import {getEditValue, insertTextAtSelection} from '@typo3/visual-editor/Frontend
 import {getValidationIssues, normalizeValue, toStoredValue} from '@typo3/visual-editor/Frontend/components/ve-editable-text/validation';
 import {getCaretOffset, setCaretPosition} from '@typo3/visual-editor/Frontend/caret-helper';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
+import {handleLinkAroundEditable} from '@typo3/visual-editor/Frontend/link-around-editable';
 
 /**
  * @extends {HTMLElement}
@@ -53,15 +54,13 @@ export class VeEditableText extends LitElement {
     this.onMousedown = this.#onMousedown.bind(this);
     this.onPointerdown = this.#onPointerdown.bind(this);
     this.onDragstart = this.#onDragstart.bind(this);
-    this.onMouseover = this.#onMouseover.bind(this);
-    this.onMouseout = this.#onMouseout.bind(this);
     this.onMouseenter = this.#onMouseenter.bind(this);
     this.onMouseleave = this.#onMouseleave.bind(this);
-    this.onContextmenu = this.#onContextmenu.bind(this);
     this.onShowEmptyChange = this.#onShowEmptyChange.bind(this);
     this.onDataHandlerChange = this.#onDataHandlerChange.bind(this);
     this.onSyncEditableFieldFocus = this.#onSyncEditableFieldFocus.bind(this);
     this.unsubscribeSyncEditableFieldFocus = null;
+    this.removeLinkHandling = null;
   }
 
   connectedCallback() {
@@ -76,11 +75,9 @@ export class VeEditableText extends LitElement {
     this.addEventListener('mousedown', this.onMousedown);
     this.addEventListener('pointerdown', this.onPointerdown);
     this.addEventListener('dragstart', this.onDragstart);
-    this.addEventListener('mouseover', this.onMouseover);
-    this.addEventListener('mouseout', this.onMouseout);
     this.addEventListener('mouseenter', this.onMouseenter);
     this.addEventListener('mouseleave', this.onMouseleave);
-    this.addEventListener('contextmenu', this.onContextmenu);
+    this.removeLinkHandling = handleLinkAroundEditable(this);
     showEmptyActive.addEventListener('change', this.onShowEmptyChange);
     dataHandlerStore.addEventListener('change', this.onDataHandlerChange);
     this.unsubscribeSyncEditableFieldFocus = onMessage('syncEditableFieldFocus', this.onSyncEditableFieldFocus);
@@ -91,11 +88,10 @@ export class VeEditableText extends LitElement {
     this.removeEventListener('mousedown', this.onMousedown);
     this.removeEventListener('pointerdown', this.onPointerdown);
     this.removeEventListener('dragstart', this.onDragstart);
-    this.removeEventListener('mouseover', this.onMouseover);
-    this.removeEventListener('mouseout', this.onMouseout);
     this.removeEventListener('mouseenter', this.onMouseenter);
     this.removeEventListener('mouseleave', this.onMouseleave);
-    this.removeEventListener('contextmenu', this.onContextmenu);
+    this.removeLinkHandling?.();
+    this.removeLinkHandling = null;
     showEmptyActive.removeEventListener('change', this.onShowEmptyChange);
     dataHandlerStore.removeEventListener('change', this.onDataHandlerChange);
     this.unsubscribeSyncEditableFieldFocus?.();
@@ -274,42 +270,12 @@ export class VeEditableText extends LitElement {
     return childNodes.length > 1;
   }
 
-  #getClosestAnchor() {
-    const aTag = this.closest('a');
-    if (!(aTag instanceof HTMLAnchorElement)) {
-      return null;
-    }
-    aTag.dataset.veHref = aTag.dataset.veHref || aTag.href;
-    return aTag;
-  }
-
   #onClick(e) {
     e.stopPropagation();
   }
 
   #onMousedown(e) {
     e.stopPropagation();
-
-    const aTag = this.#getClosestAnchor();
-    if (!aTag) {
-      return;
-    }
-
-    const ctrlPressed = e.ctrlKey || e.metaKey;
-    const middleClick = e.button === 1;
-    if (ctrlPressed || middleClick) {
-      e.preventDefault();
-      aTag.href = aTag.dataset.veHref;
-
-      const target = aTag.target;
-      aTag.target = '_self';
-      aTag.click();
-
-      setTimeout(() => {
-        aTag.target = target;
-        aTag.removeAttribute('href');
-      });
-    }
   }
 
   #onPointerdown(e) {
@@ -321,34 +287,12 @@ export class VeEditableText extends LitElement {
     e.preventDefault();
   }
 
-  #onMouseover() {
-    const aTag = this.#getClosestAnchor();
-    aTag?.removeAttribute('href');
-  }
-
-  #onMouseout() {
-    const aTag = this.#getClosestAnchor();
-    if (aTag) {
-      aTag.href = aTag.dataset.veHref;
-    }
-  }
-
   #onMouseenter() {
     this.hovered = true;
   }
 
   #onMouseleave() {
     this.hovered = false;
-  }
-
-  #onContextmenu() {
-    const aTag = this.#getClosestAnchor();
-    if (!aTag) {
-      return;
-    }
-
-    aTag.href = aTag.dataset.veHref;
-    setTimeout(() => aTag.removeAttribute('href'));
   }
 
   #onShowEmptyChange() {

@@ -203,14 +203,14 @@ test('ve-editable-rich-text inside a link does not follow the link on Ctrl right
   await page.close();
 });
 
-test('ve-editable-rich-text restores the link when the pointer leaves the field', async () => {
+test('ve-editable-rich-text restores the original href when the pointer leaves the field', async () => {
   const {page, pageErrors} = await openLinkedRichText();
 
   await page.locator('ve-editable-rich-text p').hover();
   assert.equal(await page.locator('#link').getAttribute('href'), null);
 
   await page.locator('#elsewhere').hover();
-  assert.equal(await page.locator('#link').getAttribute('href'), baseUrl + '#followed');
+  assert.equal(await page.locator('#link').getAttribute('href'), '#followed');
   assert.deepEqual(pageErrors, []);
   await page.close();
 });
