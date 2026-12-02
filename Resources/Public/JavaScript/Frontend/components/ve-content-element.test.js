@@ -393,7 +393,7 @@ test('ve-content-element draws all edges of its frame with the same width on a d
   await page.close();
 });
 
-test('ve-content-element puts its frame on the pixels of the spotlight cut-out on a display with a scale of 125 %', async () => {
+test('ve-content-element puts its frame on the pixels of the spotlight cut-outs on a display with a scale of 125 %', async () => {
   const page = await openScaledPage(textAtFractionalPosition);
   await page.evaluate(async () => {
     const spotlight = await import('@typo3/visual-editor/Frontend/spotlight-overlay');
@@ -401,37 +401,47 @@ test('ve-content-element puts its frame on the pixels of the spotlight cut-out o
   });
 
   await page.hover('#text');
-  // the cut-out of the action bar has rounded corners and is a path, the cut-out of the field is a rect
-  const {frame, cutOut} = await page.evaluate(async () => {
+  const {frame, frameCutOut, fieldCutOut} = await page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const scale = window.devicePixelRatio;
     const onScreen = value => Math.round(value * scale * 100) / 100;
     const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
-    const hole = document.querySelector('#spotlightOverlay mask rect[rx]');
-    const x = Number(hole.getAttribute('x')) - window.scrollX;
-    const y = Number(hole.getAttribute('y')) - window.scrollY;
+    // the cut-outs of the field, the frame and the action bar, the frame has the largest
+    const holes = Array.from(document.querySelectorAll('#spotlightOverlay mask g > *'), (hole) => {
+      const box = hole.getBBox();
+      const x = box.x - window.scrollX;
+      const y = box.y - window.scrollY;
+      return [x, y, x + box.width, y + box.height].map(onScreen);
+    }).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]));
+    const field = document.getElementById('text').getBoundingClientRect();
     return {
       frame: [frame.left, frame.top, frame.right, frame.bottom].map(onScreen),
-      cutOut: [x, y, x + Number(hole.getAttribute('width')), y + Number(hole.getAttribute('height'))].map(onScreen),
+      frameCutOut: holes[0],
+      fieldCutOut: holes.slice(1).find(hole => hole[0] < onScreen(field.left) && hole[2] > onScreen(field.right) && hole[1] < onScreen(field.top)),
     };
   });
 
   // the browser stores a position in steps of 1/64 CSS pixel
   const tolerance = 0.05;
   for (const [index, edge] of frame.entries()) {
-    assert.ok(Math.abs(edge - cutOut[index]) < tolerance, `frame ${frame} and cut-out ${cutOut} are not on the same pixels`);
+    assert.ok(Math.abs(edge - frameCutOut[index]) < tolerance, `frame ${frame} and its cut-out ${frameCutOut} are not on the same pixels`);
     assert.ok(Math.abs(edge - Math.round(edge)) < tolerance, `frame ${frame} is not on whole pixels of the screen`);
   }
+  // the cut-out of the field sticks out of the element on the left and on the right, and the frame covers it
+  assert.ok(Math.abs(fieldCutOut[0] - frame[0]) < tolerance, `field cut-out ${fieldCutOut} does not start on the left edge of the frame ${frame}`);
+  assert.ok(Math.abs(fieldCutOut[2] - frame[2]) < tolerance, `field cut-out ${fieldCutOut} does not end on the right edge of the frame ${frame}`);
+  assert.ok(fieldCutOut[1] > frame[1] - tolerance && fieldCutOut[3] < frame[3] + tolerance, `field cut-out ${fieldCutOut} is not inside the frame ${frame}`);
   await page.close();
 });
 
 test('ve-content-element casts no shadow of its action bar over the content element', async () => {
-  const page = await openPage();
+  // the frame starts at the top of the element, so the padding keeps an empty space below the action bar
+  const page = await openPage(textAndImage.replace('margin: 50px;', 'margin: 50px; padding-top: 20px;'));
 
   await page.hover('#image');
-  // below the frame line under the action bar, in the space between the frame and the image
+  // below the frame line under the action bar, in the empty space of the content element
   const bar = await page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
@@ -523,7 +533,7 @@ test('a site changes the overlay of a hidden content element with custom propert
   await page.close();
 });
 
-// the frame hugs the field, so it is smaller than the content element
+// the field is smaller than the content element, which has parts without fields
 const hiddenElementWithField = `
   <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px; padding: 30px 0;">
     <ve-editable-text id="text" style="display: block; width: 300px;">Text of the content element</ve-editable-text>
@@ -639,23 +649,150 @@ test('ve-content-element shows the badge of a hidden content element again when 
   await page.close();
 });
 
-test('ve-content-element puts the frame and the stripes of a hidden content element also over its parts without fields', async () => {
-  const page = await openPage(hiddenElementWithField);
+// the website shows no part of a hidden element, and a visible element has the same frame
+for (const [state, body] of [['hidden', hiddenElementWithField], ['visible', hiddenElementWithField.replace(' isHidden', '')]]) {
+  test(`ve-content-element puts the frame of a ${state} content element also over its parts without fields`, async () => {
+    const page = await openPage(body);
 
-  // on the website, the full element is not shown, also the paragraph that is not editable
+    await page.hover('#text');
+    const covers = await page.evaluate(async () => {
+      const element = document.getElementById('element');
+      await element.updateComplete;
+      const host = element.getBoundingClientRect();
+      const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+      const field = document.getElementById('text').getBoundingClientRect();
+      return {
+        host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
+        field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+      };
+    });
+
+    assert.deepEqual(covers, {host: true, field: true});
+    await page.close();
+  });
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} id
+ * @returns {Promise<{top: number, bottom: number}>} the action bar of the content element on the screen
+ */
+async function getActionBar(page, id = 'element') {
+  return page.evaluate(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = element.shadowRoot.querySelector('.action-bar').getBoundingClientRect();
+    return {top: rect.top, bottom: rect.bottom};
+  }, id);
+}
+
+// like a hero at the top of the page, with a header of the site over it
+const elementAtTopOfPage = `
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Hero" canModifyRecord style="display: block; height: 400px; padding-top: 150px; box-sizing: border-box;">
+    <ve-editable-text id="text" style="display: block;">Hero</ve-editable-text>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element keeps its action bar on the page when it is at the top of the page', async () => {
+  const page = await openPage(elementAtTopOfPage);
+
   await page.hover('#text');
-  const covers = await page.evaluate(async () => {
+
+  assert.ok((await getActionBar(page)).top >= 0, 'the action bar is above the page');
+  await page.close();
+});
+
+// like a long section, of which only the bottom is in the viewport
+const tallElement = `
+  <div style="height: 100px;"></div>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Section" canModifyRecord style="display: block; height: 2000px; padding-top: 1500px; box-sizing: border-box;">
+    <ve-editable-text id="text" style="display: block;">Text at the bottom</ve-editable-text>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element keeps its action bar at the top of the viewport while the top of its frame is above the viewport', async () => {
+  const page = await openPage(tallElement);
+  await page.evaluate(() => window.scrollTo(0, 1400));
+
+  await page.hover('#text');
+  const before = await getActionBar(page);
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction(() => window.scrollY === 1500);
+  const after = await getActionBar(page);
+
+  assert.deepEqual([Math.round(before.top), Math.round(after.top)], [0, 0]);
+  await page.close();
+});
+
+const nestedElements = `
+  <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>
+    <ve-content-element id="child" table="tt_content" uid="2" elementName="Child" canModifyRecord style="display: block; margin-top: 30px; padding: 30px;">
+      <ve-editable-text id="childText" style="display: block;">Child</ve-editable-text>
+      <p>Not editable</p>
+    </ve-content-element>
+  </ve-content-element>`;
+
+test('ve-content-element cuts only the frame of the innermost content element under the mouse out of the spotlight', async () => {
+  const page = await openPage(nestedElements);
+
+  await page.hover('#childText');
+  const cutOut = await page.evaluate(async () => Promise.all(['parent', 'child'].map(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    return element.shadowRoot.querySelector('.frame')?.hasAttribute('data-ve-cutout');
+  })));
+
+  // the container has a frame as well, but the spotlight still dims its other parts
+  assert.deepEqual(cutOut, [false, true]);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{frame: number[], host: number[], field: number[]}>} left, top, right and bottom of each
+ */
+async function getFrameHostAndField(page) {
+  return page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
-    const host = element.getBoundingClientRect();
-    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
-    const field = document.getElementById('text').getBoundingClientRect();
+    const edges = rect => [rect.left, rect.top, rect.right, rect.bottom].map(value => Math.round(value));
     return {
-      host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
-      field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+      frame: edges(element.shadowRoot.querySelector('.frame').getBoundingClientRect()),
+      host: edges(element.getBoundingClientRect()),
+      field: edges(document.getElementById('text').getBoundingClientRect()),
     };
   });
+}
 
-  assert.deepEqual(covers, {host: true, field: true});
+test('ve-content-element puts its frame around its fields when the element has no height', async () => {
+  // the floats do not give the element a height
+  const page = await openPage(`
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Floats" canModifyRecord style="display: block; margin: 50px;">
+      <ve-editable-text id="text" style="display: block; float: left; width: 200px;">Float</ve-editable-text>
+      <p style="float: left; margin: 0;">Not editable</p>
+    </ve-content-element>`);
+
+  await page.hover('#text');
+  const {frame, field} = await getFrameHostAndField(page);
+
+  assert.deepEqual(frame, [field[0] - 8, field[1] - 8, frame[2], field[3] + 8]);
+  await page.close();
+});
+
+test('ve-content-element puts its frame on the border of the element', async () => {
+  const page = await openPage(`
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Card" canModifyRecord style="display: block; margin: 50px; padding: 20px; border: 10px solid gray;">
+      <ve-editable-text id="text" style="display: block;">Card</ve-editable-text>
+      <p>Not editable</p>
+    </ve-content-element>`);
+
+  await page.hover('#text');
+  const {frame, host} = await getFrameHostAndField(page);
+
+  assert.deepEqual(frame, host);
   await page.close();
 });

@@ -34,7 +34,7 @@ const HOLE_PADDING_BLOCK = CUTOUT_PADDING_BLOCK; // top/bottom padding around hi
 const HOLE_PADDING_INLINE = CUTOUT_PADDING_INLINE; // left/right padding around highlighted element
 const HOLE_RADIUS = CUTOUT_RADIUS; // corner radius of the visible cut-out
 // A highlighted element can change its cut-out with these custom properties, for example the action bar
-// of a content element, which is cut out exactly. `--_ve-cutout-round: top` rounds only the top corners.
+// of a content element, which is cut out exactly. `--_ve-cutout-round` names the round corners, see ROUND_CORNERS.
 const CUTOUT_PADDING_BLOCK_PROPERTY = '--_ve-cutout-padding-block';
 const CUTOUT_PADDING_INLINE_PROPERTY = '--_ve-cutout-padding-inline';
 const CUTOUT_RADIUS_PROPERTY = '--_ve-cutout-radius';
@@ -47,6 +47,13 @@ for (const name of [CUTOUT_PADDING_BLOCK_PROPERTY, CUTOUT_PADDING_INLINE_PROPERT
     // already registered, e.g. by a second copy of this module
   }
 }
+const ALL_CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+const ROUND_CORNERS = {
+  'top': ['top-left', 'top-right'],
+  'bottom': ['bottom-right', 'bottom-left'],
+  // the frame of a content element, where the action bar sits on the top left corner
+  'not-top-left': ['top-right', 'bottom-right', 'bottom-left'],
+};
 // Elements in the shadow root of a content element that are cut out as well, e.g. the visible action bar.
 const SHADOW_CUTOUT_SELECTOR = '[data-ve-cutout]';
 const MASK_ID = 'spotlightOverlayMask';
@@ -421,27 +428,42 @@ function computeHolesFromTargets() {
     holes.push({
       ...clampRectToDocument({x, y, w, h}),
       r: getPixels(style, CUTOUT_RADIUS_PROPERTY, HOLE_RADIUS),
-      topOnly: style.getPropertyValue(CUTOUT_ROUND_PROPERTY).trim() === 'top',
+      corners: ROUND_CORNERS[style.getPropertyValue(CUTOUT_ROUND_PROPERTY).trim()] ?? ALL_CORNERS,
     });
   }
 
   return holes.filter(r => r.w > EPS && r.h > EPS);
 }
 
+/**
+ * A hole with round corners only where `hole.corners` names them. An arc with a radius of 0 is a straight line.
+ *
+ * @param {{x: number, y: number, w: number, h: number, r: number, corners: string[]}} hole
+ * @returns {string}
+ */
+function buildHolePathD(hole) {
+  const maxRadius = Math.min(hole.r, hole.w / 2, hole.h / 2);
+  const [topLeft, topRight, bottomRight, bottomLeft] = ALL_CORNERS.map(corner => (hole.corners.includes(corner) ? maxRadius : 0));
+  const right = hole.x + hole.w;
+  const bottom = hole.y + hole.h;
+  return [
+    `M ${hole.x} ${hole.y + topLeft}`,
+    `A ${topLeft} ${topLeft} 0 0 1 ${hole.x + topLeft} ${hole.y}`,
+    `H ${right - topRight}`,
+    `A ${topRight} ${topRight} 0 0 1 ${right} ${hole.y + topRight}`,
+    `V ${bottom - bottomRight}`,
+    `A ${bottomRight} ${bottomRight} 0 0 1 ${right - bottomRight} ${bottom}`,
+    `H ${hole.x + bottomLeft}`,
+    `A ${bottomLeft} ${bottomLeft} 0 0 1 ${hole.x} ${bottom - bottomLeft}`,
+    'Z',
+  ].join(' ');
+}
+
 function renderMaskHoles(holes) {
   overlayMaskHolesEl.replaceChildren(...holes.map((hole) => {
-    if (hole.topOnly) {
-      const r = Math.min(hole.r, hole.w / 2, hole.h);
+    if (hole.corners.length < ALL_CORNERS.length) {
       const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', [
-        `M ${hole.x} ${hole.y + hole.h}`,
-        `V ${hole.y + r}`,
-        `A ${r} ${r} 0 0 1 ${hole.x + r} ${hole.y}`,
-        `H ${hole.x + hole.w - r}`,
-        `A ${r} ${r} 0 0 1 ${hole.x + hole.w} ${hole.y + r}`,
-        `V ${hole.y + hole.h}`,
-        'Z',
-      ].join(' '));
+      path.setAttribute('d', buildHolePathD(hole));
       return path;
     }
 
