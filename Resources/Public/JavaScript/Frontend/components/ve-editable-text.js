@@ -311,9 +311,8 @@ export class VeEditableText extends LitElement {
     }
     const data = dataHandlerStore.data[this.table]?.[this.uid];
     const storedValue = data && this.field in data ? (data[this.field] ?? '') : this.valueInitial;
-    const slot = this.#getSlot();
     const isFocused = this.matches(':focus-within');
-    if (!isFocused && storedValue?.trim() !== slot?.innerText?.trim()) {
+    if (!isFocused && storedValue?.trim() !== this.#getSlotText().trim()) {
       this.skipNextValueNormalization = true;
       this.value = storedValue ?? this.value;
       this.#setSlotText(this.value);
@@ -327,7 +326,7 @@ export class VeEditableText extends LitElement {
   #setSlotText(value) {
     const element = this.#getSlot();
     // only change if something changes, otherwise the cursor position would reset on call
-    if (element && element.innerText !== value) {
+    if (element && this.#readOriginalText(element) !== value) {
       element.innerText = value;
       return true;
     }
@@ -335,7 +334,29 @@ export class VeEditableText extends LitElement {
   }
 
   #getSlotText() {
-    return this.#getSlot()?.innerText.replace(/\n$/, '') ?? '';
+    const element = this.#getSlot();
+    if (!element) {
+      return '';
+    }
+    return this.#readOriginalText(element).replace(/\n$/, '');
+  }
+
+  /**
+   * innerText applies CSS text-transform, e.g. "Straße" becomes "STRASSE" with text-transform: uppercase.
+   * The class "editing" disables text-transform, so innerText gives the original text.
+   *
+   * @param {HTMLElement} element
+   * @return {string}
+   */
+  #readOriginalText(element) {
+    if (element.classList.contains('editing')) {
+      return element.innerText;
+    }
+
+    element.classList.add('editing');
+    const text = element.innerText;
+    element.classList.remove('editing');
+    return text;
   }
 
   #getSlot() {
@@ -423,6 +444,8 @@ export class VeEditableText extends LitElement {
 
   #handleFocus() {
     this.focused = true;
+    // the editor sees and edits the original text, not the text with CSS text-transform
+    this.#getSlot()?.classList.add('editing');
     sendMessage('editableFieldFocusChanged', {
       fieldPositionId: this.fieldPositionId,
       focused: true,
@@ -442,6 +465,7 @@ export class VeEditableText extends LitElement {
 
   #handleBlur() {
     this.focused = false;
+    this.#getSlot()?.classList.remove('editing');
     sendMessage('editableFieldFocusChanged', {
       fieldPositionId: this.fieldPositionId,
       focused: false,
@@ -611,6 +635,10 @@ export class VeEditableText extends LitElement {
       box-shadow: 0 0 4px 0 rgba(0, 0, 0, 0.50) inset;
       backdrop-filter: blur(10px) invert(20%);
       outline-color: #5432fe;
+    }
+
+    .slot.editing {
+      text-transform: none;
     }
 
     .slot.block {
