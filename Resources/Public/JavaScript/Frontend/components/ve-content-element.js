@@ -72,6 +72,10 @@ export class VeContentElement extends LitElement {
   }
 
   async _delete() {
+    // the element disappears at once and can only be restored by discarding all changes of the page
+    if (!confirm(lll('frontend.confirmDelete'))) {
+      return;
+    }
     dataHandlerStore.addCmd(this.table, this.uid, 'delete', 1);
     if (window.veInfo.languageId === 0 && this.table === 'tt_content' && this.scrollPositionId) {
       sendMessage('contentElementDeleted', {

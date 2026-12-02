@@ -49,6 +49,14 @@ const imageBelowHeader = `
     <p>Hero</p>
   </ve-content-element>`;
 
+// the delete button removes the element from its content area, like on a page
+const elementInContentArea = `
+  <ve-content-area id="area" colPos="0" columnName="Main">
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord style="display: block; margin: 50px;">
+      <p>Text</p>
+    </ve-content-element>
+  </ve-content-area>`;
+
 /**
  * @param {string} body
  * @returns {string}
@@ -442,4 +450,51 @@ test('ve-content-element casts no shadow of its action bar over the content elem
 
   assert.deepEqual(colors, colors.map(() => 'rgb(255, 255, 255)'));
   await page.close();
+});
+
+/**
+ * Clicks the delete button of the content element and answers the confirmation.
+ *
+ * @param {import('playwright').Page} page
+ * @param {boolean} accept
+ * @returns {Promise<{message: string, errors: string[]}>}
+ */
+async function deleteAndAnswer(page, accept) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let message = '';
+  page.once('dialog', async (dialog) => {
+    message = dialog.message();
+    await (accept ? dialog.accept() : dialog.dismiss());
+  });
+  await page.locator('#element').hover();
+  await page.getByRole('button', {name: 'frontend.deleteContentElement'}).click();
+  await page.waitForTimeout(200);
+  return {message, errors};
+}
+
+test('ve-content-element stays when the editor cancels the confirmation of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {message, errors} = await deleteAndAnswer(page, false);
+
+    assert.equal(message, 'frontend.confirmDelete');
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element removes itself after the confirmation of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {message, errors} = await deleteAndAnswer(page, true);
+
+    assert.equal(message, 'frontend.confirmDelete');
+    assert.equal(await page.locator('#element').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
 });
