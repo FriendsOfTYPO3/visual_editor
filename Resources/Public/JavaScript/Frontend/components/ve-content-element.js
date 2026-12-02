@@ -100,7 +100,7 @@ export class VeContentElement extends LitElement {
     this.showHidden = showHiddenActive.get();
     this.isFocusVisibleWithin = false;
     this.resizeObserver = new ResizeObserver(() => {
-      if (this.isHovered || this.isFocusVisibleWithin) {
+      if (this.#hasFrameArea()) {
         this.#updateFrame();
       }
     });
@@ -192,7 +192,19 @@ export class VeContentElement extends LitElement {
   }
 
   /**
-   * The hover frame and the action bar are positioned through custom properties on this element.
+   * The frame shows on hover and on a visible focus. The stripes of a hidden element always cover its area.
+   *
+   * @return {boolean}
+   */
+  #hasFrameArea() {
+    if (this.isHidden) {
+      return true;
+    }
+    return this.isHovered || this.isFocusVisibleWithin;
+  }
+
+  /**
+   * The hover frame, the action bar and the stripes of a hidden element are positioned through custom properties on this element.
    * The frame hugs the cut-outs of the spotlight: the bounding box of the fields of this
    * element (not of nested content elements), plus the cut-out padding.
    * Without fields it is the whole element.
@@ -245,8 +257,14 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   willUpdate(changedProperties) {
-    if ((changedProperties.has('isHovered') || changedProperties.has('isFocusVisibleWithin')) && (this.isHovered || this.isFocusVisibleWithin)) {
-      this.#updateFrame();
+    if (!this.#hasFrameArea()) {
+      return;
+    }
+    for (const property of ['isHovered', 'isFocusVisibleWithin', 'isHidden']) {
+      if (changedProperties.has(property)) {
+        this.#updateFrame();
+        return;
+      }
     }
   }
 
@@ -452,10 +470,14 @@ export class VeContentElement extends LitElement {
       transition: 0.2s, box-shadow 0.2s, background-image 0.2s, backdrop-filter 0.2s;
     }
 
+    /* on the area of the frame, like the cut-out of the spotlight */
     .border.hidden::before {
       content: '';
       position: absolute;
-      inset: 0;
+      top: var(--_ve-frame-top, 0px);
+      left: var(--_ve-frame-left, 0px);
+      width: var(--_ve-frame-width, 100%);
+      height: var(--_ve-frame-height, 100%);
       background: var(--ve-hidden-background);
       backdrop-filter: var(--ve-hidden-filter);
       transition: opacity 0.2s;
@@ -469,8 +491,9 @@ export class VeContentElement extends LitElement {
     .border.hidden::after {
       content: '';
       position: absolute;
-      top: 8px;
-      right: 8px;
+      /* in the top right corner of the area of the frame */
+      top: calc(var(--_ve-frame-top, 0px) + 8px);
+      left: calc(var(--_ve-frame-left, 0px) + var(--_ve-frame-width, 100%) - 36px);
       width: 28px;
       height: 28px;
       box-sizing: border-box;

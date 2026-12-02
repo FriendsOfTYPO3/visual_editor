@@ -516,3 +516,41 @@ test('a site changes the overlay of a hidden content element with custom propert
   assert.deepEqual(await getHiddenOverlay(page), {opacity: '1', backgroundImage: 'linear-gradient', backdropFilter: 'blur(1px)', badge: '1'});
   await page.close();
 });
+
+// the frame hugs the field, so it is smaller than the content element
+const hiddenElementWithField = `
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px; padding: 30px 0;">
+    <ve-editable-text id="text" style="display: block; width: 300px;">Text of the content element</ve-editable-text>
+    <p style="margin: 20px 0 0;">Not editable</p>
+  </ve-content-element>`;
+
+test('ve-content-element puts the stripes and the badge of a hidden content element on the area of its frame', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  // the stripes cover the area, the badge is in its top right corner
+  const overlay = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const stripes = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
+    const badge = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after');
+    const badgeRight = parseFloat(badge.left) + parseFloat(badge.width) + 8;
+    return {
+      area: [stripes.top, stripes.left, stripes.width, stripes.height].map(value => parseFloat(value).toFixed(2)),
+      badge: [parseFloat(badge.top) - 8, badgeRight].map(value => value.toFixed(2)),
+    };
+  });
+  await page.hover('#text');
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const host = element.getBoundingClientRect();
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    return {
+      area: [rect.top - host.top, rect.left - host.left, rect.width, rect.height].map(value => value.toFixed(2)),
+      badge: [rect.top - host.top, rect.right - host.left].map(value => value.toFixed(2)),
+    };
+  });
+
+  assert.deepEqual(overlay, frame);
+  await page.close();
+});
