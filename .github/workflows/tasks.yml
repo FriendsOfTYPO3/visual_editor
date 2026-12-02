@@ -173,9 +173,10 @@ jobs:
       - name: Upload EXT:visual_editor to TER
         run: |
           sed -i "s|'dev-'|'${{ env.version }}'|g" ext_emconf.php \
+          && sed -i 's|"version": "dev-"|"version": "${{ env.version }}"|' composer.json \
           && git config --global user.email "no@one" \
           && git config --global user.name "No One" \
-          && git add ext_emconf.php \
+          && git add ext_emconf.php composer.json \
           && git commit -m 'x' -n \
           && git archive -o archive.zip HEAD --prefix=visual_editor-${{ env.version }}/ \
           && git reset --hard HEAD~ \

@@ -259,9 +259,8 @@ final class PageEditController
             [
                 'type' => 'text/javascript',
             ],
-            [
-                'useNonce' => true,
-            ],
+            // TYPO3 v14 renamed the asset option "useNonce" to "csp" and deprecated "useNonce"
+            $this->typo3Version->getMajorVersion() >= 14 ? ['csp' => true] : ['useNonce' => true],
         );
 
         $view->assignMultiple([

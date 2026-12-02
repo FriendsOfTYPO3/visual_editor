@@ -86,6 +86,33 @@ If you do not have a Record object yet, you can create one with the `record-tran
 lib.contentElement.dataProcessing.1768551979 = record-transformation
 ````
 
+#### Content Blocks
+Content Blocks passes the record to the template as `data`. Use the **database column name** as `field`, not the identifier from `config.yaml`.
+With prefixed fields (the Content Blocks default), they differ, e.g. `myvendor_header` instead of `header`, depending on `prefixFields`, `prefixType` and `vendorPrefix`:
+
+````html
+before:
+<h2>{data.header}</h2>
+
+after:
+<h2>{data -> f:render.text(field: 'myvendor_header')}</h2>
+````
+
+The Visual Editor checks permissions for and saves to the TCA field with exactly this name.
+If the table also has a column with the identifier's name, e.g. the core column `tt_content.header`, `field: 'header'` would save the edits to that column instead of the Content Blocks field.
+Fields with `useExistingField: true` keep the name of the existing column.
+
+#### Fields that only some record types have
+In partials that are shared by several record types, set `optional: true` for fields that not every type has.
+`f:render.text` then returns `null` instead of throwing an exception, also outside of edit mode:
+
+````html
+<f:variable name="subline" value="{record -> f:render.text(field: 'subline', optional: true)}" />
+<f:if condition="{subline}">
+  <p>{subline}</p>
+</f:if>
+````
+
 #### Editable text entities
 For plain editable text fields, Visual Editor makes some otherwise hard-to-see characters explicit while the field is focused.
 Soft hyphens are shown as `&shy;`, and non-breaking spaces are shown as `&nbsp;`.
@@ -108,6 +135,18 @@ Inside the component, accept the argument as a string or stringable value:
 
 ````html
 <f:argument name="header" type="string|Stringable" />
+````
+
+#### Do not change the rendered text
+In edit mode, `f:render.text` returns the editable element, not the plain text.
+Do not pass the result through ViewHelpers that change or shorten markup, e.g. `f:format.crop`, `f:format.stripTags` or your own formatting ViewHelpers: they would break the editable element.
+If you need such a variant for the frontend, render it only outside of edit mode:
+
+````html
+<f:editMode>
+  <f:then>{record -> f:render.text(field: 'teaser')}</f:then>
+  <f:else>{record.teaser -> f:format.crop(maxCharacters: 120)}</f:else>
+</f:editMode>
 ````
 
 ### Number Fields
@@ -200,6 +239,21 @@ search for:
   </f:mark.contentArea>
   ````
 
+### Images
+In edit mode, images rendered with `f:image` from a file reference get a click target that opens the image field of the record (replace image, crop, alternative text).
+Images rendered in another way, e.g. with your own `<picture>` ViewHelper or `f:uri.image`, are not editable in the frontend.
+
+### Edit mode in templates
+`f:editMode` is a condition ViewHelper: `then` is rendered only in edit mode. Use it for markup, CSS or JavaScript that only the editing view needs:
+
+````html
+<div class="content-main{f:editMode(then: ' edit-mode')}">
+
+<f:editMode>
+  <f:asset.css identifier="my-edit-mode" href="EXT:my_sitepackage/Resources/Public/Css/EditMode.css" />
+</f:editMode>
+````
+
 ## Appearance fields
 
 *TYPO3 v14 only.* The action bar of a content element offers select fields of the record as buttons, for example the frame class. A click opens the options like the select in the edit form of the backend. A change is shown immediately and is saved with the other changes.
@@ -244,6 +298,9 @@ $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['visual_editor']['showHiddenRecordsOfT
 
 `pages` is not supported: hidden pages follow the preview of the TYPO3 core.
 
+In edit mode, hidden records of these tables are also returned by your own frontend queries with the default restrictions, e.g. in DataProcessors or Extbase repositories.
+If your code needs only the records that visitors see, e.g. to show a fallback when a page has no visible element of a type, check the hidden field explicitly.
+
 ## PSR-14 events
 
 ### `ModifyNewContentElementWizardUrlParameterEvent`
@@ -282,6 +339,23 @@ The additional parameter is then available from the request of TYPO3 Core's `Mod
 ## Known limitations
 
 - Wrapped content elements rendered with `f:render.contentArea` and `recordAs` are not currently supported for drag-and-drop. In this setup, drag handles may disappear. Move the wrapping markup into the content element rendering instead of wrapping elements at the `contentArea` level.
+- `<ve-content-element>` replaces the single root element of each content element and takes over its attributes, including its classes. If these classes create a stacking context (e.g. `isolation: isolate`, `z-index` with `position`, `transform`), the action bar and the drop zones stay inside it: they can end up behind a sticky header or the next content element, and dropping may only work after the last element. Wrap the root element in an additional element in edit mode:
+  ````html
+  <f:editMode><div></f:editMode>
+  <section class="my-element">…</section>
+  <f:editMode></div></f:editMode>
+  ````
+- Editable text inside `<summary>` (e.g. an accordion with `<details>`): a click into the text, Space and Enter toggle the `<details>` element while editing. Render the `<details>` open in edit mode and prevent the default action of these events inside editable fields with an edit mode only script:
+  ````js
+  const isEditableInSummary = (event) => {
+    const path = event.composedPath();
+    return path.some((node) => node instanceof Element && node.tagName.startsWith('VE-EDITABLE-'))
+      && path.some((node) => node instanceof HTMLElement && node.tagName === 'SUMMARY');
+  };
+  document.addEventListener('click', (event) => isEditableInSummary(event) && event.preventDefault(), true);
+  document.addEventListener('keyup', (event) => event.key === ' ' && isEditableInSummary(event) && event.preventDefault(), true);
+  document.addEventListener('keydown', (event) => event.key === 'Enter' && isEditableInSummary(event) && event.preventDefault(), true);
+  ````
 - Headless and non-Fluid setups are not first-class integration targets. Visual Editor relies heavily on Fluid ViewHelpers that wrap output in web components and load the required JavaScript, so robust headless integration would need a public API.
 - Cross-domain headless setups are further limited because backend-module frame messaging does not work reliably across domains due to TYPO3 core limitations. General multi-domain setups are effectively excluded for this approach.
 
@@ -296,6 +370,73 @@ OR you can use [EXT:multisite_belogin](https://extensions.typo3.org/extension/mu
 Visual Editor uses your regular frontend CSS for the editing view. CSS that is configured only in the TYPO3 RTE configuration (`contentsCss`) is not applied there.
 
 If your project defines custom rich-text styles, add the relevant rules to your frontend CSS so the page output and the editor share the same styling. Projects with custom `lib.parseFunc_RTE` setups may also need matching frontend rules.
+
+## Change the look of the edit cues
+
+The edit cues are the rings, frames, tints and buttons that the Visual Editor shows on the page in edit mode.
+They use CSS custom properties. Set these properties in the CSS of your site to change the look of the edit cues.
+
+| Custom property              | Default   | From the backend theme | Changes                                                                       |
+|------------------------------|-----------|------------------------|-------------------------------------------------------------------------------|
+| `--ve-accent`                | `#5432fe` | primary color          | the rings, the frame of a content element, the focus and the tint of a field  |
+| `--ve-halo`                  | `#fff`    | –                      | the light line under the dashes and around a focused field                    |
+| `--ve-success`               | `#3b9e3b` | success color          | the tint and the bar on the left of a changed field                           |
+| `--ve-button-bg`             | `#f7f7f8` | default button         | the background of the action bar of a content element                         |
+| `--ve-button-color`          | `#181718` | default button         | the text and the icons of the action bar                                      |
+| `--ve-button-hover-bg`       | `#e5e4e7` | default button         | the background of a button of the action bar under the mouse pointer          |
+| `--ve-button-radius`         | `3px`     | small button           | the corners of the action bar and its buttons                                 |
+| `--ve-ring-width`            | `2px`     | –                      | the width of the hover ring of a field and of an image                        |
+| `--ve-changed-strength`      | `10%`     | –                      | how strong the tint of a changed field is on a light page                     |
+| `--ve-changed-dark-strength` | `20%`     | –                      | how strong the tint of a changed field is on a dark page                      |
+
+Use a color value for the colors, a length with a unit (also `0px`) for `--ve-button-radius` and `--ve-ring-width`, and a
+percentage for the strengths.
+
+The value of a custom property comes from the first of these sources that sets it:
+
+1. The CSS of your site.
+2. The backend theme: in the backend, the Visual Editor copies the colors and the button radius of the TYPO3 backend
+   into the page. Thus the edit cues follow the backend theme, also in dark mode.
+3. The default of the Visual Editor.
+
+The defaults and the colors of the backend theme are in the CSS cascade layers `visual-editor.defaults` and
+`visual-editor.backend-theme`. A rule of your site that is not in a cascade layer always wins over them. The order of
+the style sheets in the page and the specificity of your selector do not matter.
+
+Set the properties on `:root` to change them for the full page:
+
+```css
+:root {
+  --ve-accent: #c8102e;
+  --ve-button-radius: 0px;
+}
+```
+
+Or set them on an element to change them for a part of the page only, for example for a section with a dark
+background:
+
+```css
+.section--dark {
+  --ve-accent: #ffd54f;
+  --ve-changed-dark-strength: 35%;
+}
+```
+
+The edit cues are only on the page in edit mode. The custom properties do not change anything for the visitors of your
+site, so you can put them into the normal CSS of your site.
+
+Custom properties that start with `--_ve-` are internal. Do not set them: they can change in every version.
+
+## Content Security Policy
+
+Outside of edit mode, the Visual Editor does not change the Content Security Policy of the frontend.
+In edit mode, it adjusts the policy for CKEditor:
+
+- `style-src` (and `style-src-attr`, if present) allow `'self'` and `'unsafe-inline'` instead of nonces.
+- If the site uses hashes (TYPO3 v14), nonces are used instead.
+
+Requesting a page with `editMode` but without a backend login returns a hint page with status 401 and a link to the backend login.
+It is thrown as an `ImmediateResponseException`, so middlewares that wrap the middleware of the Visual Editor do not get a response: if your own middleware adds headers to every frontend response, e.g. security headers, catch `ImmediateResponseException` there and add the headers to its response.
 
 ## Accessibility
 

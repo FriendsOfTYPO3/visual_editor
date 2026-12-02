@@ -113,9 +113,8 @@ if (window.parent === window && window.veInfo) {
                 [
                     'type' => 'text/javascript',
                 ],
-                [
-                    'useNonce' => true,
-                ],
+                // TYPO3 v14 renamed the asset option "useNonce" to "csp" and deprecated "useNonce"
+                $this->typo3Version->getMajorVersion() >= 14 ? ['csp' => true] : ['useNonce' => true],
             );
         }
     }

@@ -18,6 +18,10 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 final class EditModeHiddenRestrictionTest extends FunctionalTestCase
 {
+    protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
+    ];
+
     protected array $testExtensionsToLoad = [
         'typo3conf/ext/visual_editor',
     ];

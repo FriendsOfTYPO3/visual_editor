@@ -1,0 +1,445 @@
+import test, {after, before} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {extname, join, normalize} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright';
+
+/**
+ * Renders ve-content-element in Chromium, because only a browser knows which focus is visible.
+ */
+
+const javaScriptRoot = fileURLToPath(new URL('../../', import.meta.url));
+// the defaults of the colors of the frame and the action bar
+const editableCss = await readFile(new URL('../../../Css/editable.css', import.meta.url), 'utf8');
+const nodeModulesRoot = fileURLToPath(new URL('../../../../../node_modules/', import.meta.url));
+
+const importMap = {
+  imports: {
+    'lit': '/node_modules/lit/index.js',
+    'lit/': '/node_modules/lit/',
+    'lit-html': '/node_modules/lit-html/lit-html.js',
+    'lit-html/': '/node_modules/lit-html/',
+    'lit-element/': '/node_modules/lit-element/',
+    '@lit/reactive-element': '/node_modules/@lit/reactive-element/reactive-element.js',
+    '@lit/reactive-element/': '/node_modules/@lit/reactive-element/',
+    '@typo3/core/lit-helper.js': '/lit-helper.js',
+    '@typo3/visual-editor/': '/visual-editor/',
+  },
+};
+
+const imageSource = 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="gray"/></svg>',
+);
+
+const textAndImage = `
+  <button id="before">before</button>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text &amp; Images" canModifyRecord style="display: block; margin: 50px;">
+    <p id="text" contenteditable="true">Text</p>
+    <img id="image" data-veedit="1" role="button" tabindex="0" width="200" height="100" src="${imageSource}" alt="">
+  </ve-content-element>
+  <div id="outside" style="height: 200px;"></div>`;
+
+// like the header of a site, which lies over the top of a hero image
+// two children, because ve-content-element replaces a single child with itself
+const imageBelowHeader = `
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 80px; z-index: 100; background: rgb(255, 0, 0);"></header>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Hero" canModifyRecord style="display: block; margin: 50px;">
+    <img id="image" data-veedit="1" role="button" tabindex="0" width="600" height="300" src="${imageSource}" alt="" style="display: block;">
+    <p>Hero</p>
+  </ve-content-element>`;
+
+/**
+ * @param {string} body
+ * @returns {string}
+ */
+function pageHtml(body) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__'};</script>
+  <script type="importmap">${JSON.stringify(importMap)}</script>
+  <style>${editableCss}</style>
+  <style>body {margin: 0;}</style>
+</head>
+<body>${body}</body>
+</html>`;
+}
+
+// the labels are not part of the test, so lll() returns the label key
+const litHelperSource = 'export const lll = (key) => key;';
+
+// at a scale of 125 %, one CSS pixel covers 1.25 pixels of the screen, and 0.4px is not on a pixel of the screen
+const textAtFractionalPosition = `
+  <div style="height: 73.4px;"></div>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord style="display: block; margin: 0 47.3px; padding: 10px 0;">
+    <ve-editable-text id="text" style="display: block;">Text of the content element</ve-editable-text>
+    <p style="margin: 20px 0 0;">Not editable</p>
+  </ve-content-element>`;
+
+let browser;
+let scaledBrowser;
+
+before(async () => {
+  browser = await chromium.launch();
+  scaledBrowser = await chromium.launch({args: ['--force-device-scale-factor=1.25', '--window-size=800,600']});
+});
+
+after(async () => {
+  await browser?.close();
+  await scaledBrowser?.close();
+});
+
+/**
+ * @param {string} root
+ * @param {string} path
+ * @returns {Promise<string|null>}
+ */
+async function readFileBelow(root, path) {
+  const file = normalize(join(root, path));
+  if (!file.startsWith(root)) {
+    return null;
+  }
+
+  try {
+    return await readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string} path
+ * @param {string} body
+ * @returns {Promise<{contentType: string, body: string}|null>}
+ */
+async function resolvePath(path, body) {
+  if (path === '/') {
+    return {contentType: 'text/html', body: pageHtml(body)};
+  }
+  if (path === '/lit-helper.js') {
+    return {contentType: 'text/javascript', body: litHelperSource};
+  }
+  if (path.startsWith('/visual-editor/')) {
+    // modules of this extension are imported without file extension
+    const modulePath = path.slice('/visual-editor/'.length);
+    const body = await readFileBelow(javaScriptRoot, extname(modulePath) === '' ? modulePath + '.js' : modulePath);
+    return body === null ? null : {contentType: 'text/javascript', body};
+  }
+  if (path.startsWith('/node_modules/')) {
+    const body = await readFileBelow(nodeModulesRoot, path.slice('/node_modules/'.length));
+    return body === null ? null : {contentType: 'text/javascript', body};
+  }
+
+  return null;
+}
+
+/**
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPage(body = textAndImage) {
+  return openPageIn(await browser.newPage({viewport: {width: 800, height: 600}}), body);
+}
+
+/**
+ * Opens the page on a display with a scale of 125 %.
+ *
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openScaledPage(body) {
+  // a viewport would replace the scale of the display
+  return openPageIn(await scaledBrowser.newPage({viewport: null}), body);
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageIn(page, body) {
+  await page.route('http://content-element.test/**', async (route) => {
+    const resource = await resolvePath(decodeURIComponent(new URL(route.request().url()).pathname), body);
+    if (resource === null) {
+      return route.fulfill({status: 404});
+    }
+    return route.fulfill(resource);
+  });
+  await page.goto('http://content-element.test/');
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-content-element'));
+  return page;
+}
+
+/**
+ * Moves the mouse away and waits until the frame and the action bar of the content element are gone.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<void>}
+ */
+async function leaveWithMouse(page) {
+  await page.mouse.move(5, 590);
+  await page.waitForTimeout(400);
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{focused: string, frame: boolean, actionBarOpacity: string}>}
+ */
+async function getHighlight(page) {
+  return page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    return {
+      focused: document.activeElement.id,
+      frame: element.shadowRoot.querySelector('.frame') !== null,
+      actionBarOpacity: getComputedStyle(element.shadowRoot.querySelector('.action-bar')).opacity,
+    };
+  });
+}
+
+test('ve-content-element hides its frame after a click on an editable image when the mouse leaves', async () => {
+  const page = await openPage();
+
+  await page.click('#image');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getHighlight(page), {focused: 'image', frame: false, actionBarOpacity: '0'});
+  await page.close();
+});
+
+test('ve-content-element hides its frame when a script gives the focus back to an editable image after a click', async () => {
+  const page = await openPage();
+
+  // like the edit sidebar of TYPO3, which gives the focus back to the image when it closes
+  await page.click('#image');
+  await page.click('#outside');
+  await page.evaluate(() => document.getElementById('image').focus());
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getHighlight(page), {focused: 'image', frame: false, actionBarOpacity: '0'});
+  await page.close();
+});
+
+test('ve-content-element hides its action bar after a click on its edit button when the mouse leaves', async () => {
+  const page = await openPage();
+
+  await page.hover('#text');
+  await page.click('#element .action-bar .button');
+  await leaveWithMouse(page);
+
+  // the edit button in the shadow root has the focus
+  assert.deepEqual(await getHighlight(page), {focused: 'element', frame: false, actionBarOpacity: '0'});
+  await page.close();
+});
+
+test('ve-content-element shows its frame when the keyboard moves the focus to an editable image', async () => {
+  const page = await openPage();
+
+  await page.focus('#text');
+  await page.keyboard.press('Tab');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getHighlight(page), {focused: 'image', frame: true, actionBarOpacity: '1'});
+  await page.close();
+});
+
+test('ve-content-element keeps its frame while a text field has the focus after a click', async () => {
+  const page = await openPage();
+
+  await page.click('#text');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getHighlight(page), {focused: 'text', frame: true, actionBarOpacity: '1'});
+  await page.close();
+});
+
+test('ve-content-element shows its action bar when the keyboard moves the focus to its edit button', async () => {
+  const page = await openPage();
+
+  await page.focus('#before');
+  await page.keyboard.press('Tab');
+  await leaveWithMouse(page);
+
+  // the edit button in the shadow root has the focus
+  assert.deepEqual(await getHighlight(page), {focused: 'element', frame: true, actionBarOpacity: '1'});
+  await page.close();
+});
+
+/**
+ * Returns the colors of the screen along a row of pixels.
+ *
+ * @param {import('playwright').Page} page
+ * @param {{x: number, y: number, width: number}} row
+ * @returns {Promise<string[]>}
+ */
+async function getColorsOfRow(page, row) {
+  const screenshot = await page.screenshot({clip: {...row, height: 1}});
+  return page.evaluate(async (source) => {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, 1).data;
+    const colors = [];
+    for (let index = 0; index < pixels.length; index += 4) {
+      colors.push(`rgb(${pixels[index]}, ${pixels[index + 1]}, ${pixels[index + 2]})`);
+    }
+    return colors;
+  }, 'data:image/png;base64,' + screenshot.toString('base64'));
+}
+
+/**
+ * Returns the colors of the screen along the top edge of the frame, right of the action bar.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>}
+ */
+async function getColorsOnTopEdgeOfFrame(page) {
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    return {top: Math.round(rect.top), right: Math.round(rect.right)};
+  });
+  return getColorsOfRow(page, {x: frame.right - 40, y: frame.top, width: 24});
+}
+
+test('ve-content-element draws its frame over a header of the site', async () => {
+  const page = await openPage(imageBelowHeader);
+
+  await page.hover('#image', {position: {x: 300, y: 200}});
+  const colors = await getColorsOnTopEdgeOfFrame(page);
+
+  assert.notDeepEqual(colors, colors.map(() => 'rgb(255, 0, 0)'));
+  await page.close();
+});
+
+/**
+ * Returns how many rows or columns of screen pixels the frame paints on each edge.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{top: number, right: number, bottom: number, left: number}>}
+ */
+async function getEdgeWidthsOfFrame(page) {
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const scale = window.devicePixelRatio;
+    return {
+      top: Math.round(rect.top * scale),
+      right: Math.round(rect.right * scale),
+      bottom: Math.round(rect.bottom * scale),
+      left: Math.round(rect.left * scale),
+    };
+  });
+  const screenshot = await page.screenshot({scale: 'device'});
+  return page.evaluate(async ({source, frame}) => {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+
+    // the page is white, and the frame paints a part of each line with the accent color
+    const isPainted = (x, y) => pixels[(y * image.width + x) * 4] < 240;
+    // right of the action bar, which sits on the top edge
+    const isRowPainted = (y) => {
+      for (let x = Math.round((frame.left + frame.right) / 2); x < frame.right - 20; x++) {
+        if (isPainted(x, y)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const isColumnPainted = (x) => {
+      for (let y = frame.top + 20; y < frame.bottom - 20; y++) {
+        if (isPainted(x, y)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const countPaintedLines = (edge, isLinePainted) => {
+      let count = 0;
+      for (let line = edge - 3; line <= edge + 3; line++) {
+        if (isLinePainted(line)) {
+          count++;
+        }
+      }
+      return count;
+    };
+
+    return {
+      top: countPaintedLines(frame.top, isRowPainted),
+      right: countPaintedLines(frame.right, isColumnPainted),
+      bottom: countPaintedLines(frame.bottom, isRowPainted),
+      left: countPaintedLines(frame.left, isColumnPainted),
+    };
+  }, {source: 'data:image/png;base64,' + screenshot.toString('base64'), frame});
+}
+
+test('ve-content-element draws all edges of its frame with the same width on a display with a scale of 125 %', async () => {
+  const page = await openScaledPage(textAtFractionalPosition);
+
+  await page.hover('#text');
+
+  assert.deepEqual(await getEdgeWidthsOfFrame(page), {top: 1, right: 1, bottom: 1, left: 1});
+  await page.close();
+});
+
+test('ve-content-element puts its frame on the pixels of the spotlight cut-out on a display with a scale of 125 %', async () => {
+  const page = await openScaledPage(textAtFractionalPosition);
+  await page.evaluate(async () => {
+    const spotlight = await import('@typo3/visual-editor/Frontend/spotlight-overlay');
+    spotlight.highlight('ve-editable-text');
+  });
+
+  await page.hover('#text');
+  // the cut-out of the action bar has rounded corners and is a path, the cut-out of the field is a rect
+  const {frame, cutOut} = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const scale = window.devicePixelRatio;
+    const onScreen = value => Math.round(value * scale * 100) / 100;
+    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const hole = document.querySelector('#spotlightOverlay mask rect[rx]');
+    const x = Number(hole.getAttribute('x')) - window.scrollX;
+    const y = Number(hole.getAttribute('y')) - window.scrollY;
+    return {
+      frame: [frame.left, frame.top, frame.right, frame.bottom].map(onScreen),
+      cutOut: [x, y, x + Number(hole.getAttribute('width')), y + Number(hole.getAttribute('height'))].map(onScreen),
+    };
+  });
+
+  // the browser stores a position in steps of 1/64 CSS pixel
+  const tolerance = 0.05;
+  for (const [index, edge] of frame.entries()) {
+    assert.ok(Math.abs(edge - cutOut[index]) < tolerance, `frame ${frame} and cut-out ${cutOut} are not on the same pixels`);
+    assert.ok(Math.abs(edge - Math.round(edge)) < tolerance, `frame ${frame} is not on whole pixels of the screen`);
+  }
+  await page.close();
+});
+
+test('ve-content-element casts no shadow of its action bar over the content element', async () => {
+  const page = await openPage();
+
+  await page.hover('#image');
+  // below the frame line under the action bar, in the space between the frame and the image
+  const bar = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.action-bar').getBoundingClientRect();
+    return {x: Math.round(rect.left) + 2, y: Math.round(rect.bottom) + 3, width: Math.round(rect.width) - 4};
+  });
+  const colors = await getColorsOfRow(page, bar);
+
+  assert.deepEqual(colors, colors.map(() => 'rgb(255, 255, 255)'));
+  await page.close();
+});
