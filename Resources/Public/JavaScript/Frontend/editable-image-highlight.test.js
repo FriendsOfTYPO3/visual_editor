@@ -235,3 +235,14 @@ test('the highlight lies over an image in a fixed header after the page scrolls'
   assert.equal(rects[1], rects[0]);
   await page.close();
 });
+
+test('the highlight of an image uses the custom properties of the part of the page with the image', async () => {
+  const page = await openPage();
+  await page.evaluate(() => document.getElementById('frame').style.setProperty('--ve-accent', 'rgb(200, 0, 0)'));
+
+  await page.hover('#image');
+
+  const accent = await page.evaluate(() => getComputedStyle(document.querySelector('ve-image-highlight')).getPropertyValue('--ve-accent').trim());
+  assert.equal(accent, 'rgb(200, 0, 0)');
+  await page.close();
+});

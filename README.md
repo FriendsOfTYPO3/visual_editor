@@ -341,6 +341,62 @@ Visual Editor uses your regular frontend CSS for the editing view. CSS that is c
 
 If your project defines custom rich-text styles, add the relevant rules to your frontend CSS so the page output and the editor share the same styling. Projects with custom `lib.parseFunc_RTE` setups may also need matching frontend rules.
 
+## Change the look of the edit cues
+
+The edit cues are the rings, frames, tints and buttons that the Visual Editor shows on the page in edit mode.
+They use CSS custom properties. Set these properties in the CSS of your site to change the look of the edit cues.
+
+| Custom property              | Default   | From the backend theme | Changes                                                                       |
+|------------------------------|-----------|------------------------|-------------------------------------------------------------------------------|
+| `--ve-accent`                | `#5432fe` | primary color          | the rings, the frame of a content element, the focus and the tint of a field  |
+| `--ve-halo`                  | `#fff`    | –                      | the light line under the dashes and around a focused field                    |
+| `--ve-success`               | `#3b9e3b` | success color          | the tint and the bar on the left of a changed field                           |
+| `--ve-button-bg`             | `#f7f7f8` | default button         | the background of the action bar of a content element                         |
+| `--ve-button-color`          | `#181718` | default button         | the text and the icons of the action bar                                      |
+| `--ve-button-hover-bg`       | `#e5e4e7` | default button         | the background of a button of the action bar under the mouse pointer          |
+| `--ve-button-radius`         | `3px`     | small button           | the corners of the action bar and its buttons                                 |
+| `--ve-ring-width`            | `2px`     | –                      | the width of the hover ring of a field and of an image                        |
+| `--ve-changed-strength`      | `10%`     | –                      | how strong the tint of a changed field is on a light page                     |
+| `--ve-changed-dark-strength` | `20%`     | –                      | how strong the tint of a changed field is on a dark page                      |
+
+Use a color value for the colors, a length with a unit (also `0px`) for `--ve-button-radius` and `--ve-ring-width`, and a
+percentage for the strengths.
+
+The value of a custom property comes from the first of these sources that sets it:
+
+1. The CSS of your site.
+2. The backend theme: in the backend, the Visual Editor copies the colors and the button radius of the TYPO3 backend
+   into the page. Thus the edit cues follow the backend theme, also in dark mode.
+3. The default of the Visual Editor.
+
+The defaults and the colors of the backend theme are in the CSS cascade layers `visual-editor.defaults` and
+`visual-editor.backend-theme`. A rule of your site that is not in a cascade layer always wins over them. The order of
+the style sheets in the page and the specificity of your selector do not matter.
+
+Set the properties on `:root` to change them for the full page:
+
+```css
+:root {
+  --ve-accent: #c8102e;
+  --ve-button-radius: 0px;
+}
+```
+
+Or set them on an element to change them for a part of the page only, for example for a section with a dark
+background:
+
+```css
+.section--dark {
+  --ve-accent: #ffd54f;
+  --ve-changed-dark-strength: 35%;
+}
+```
+
+The edit cues are only on the page in edit mode. The custom properties do not change anything for the visitors of your
+site, so you can put them into the normal CSS of your site.
+
+Custom properties that start with `--_ve-` are internal. Do not set them: they can change in every version.
+
 ## Content Security Policy
 
 Outside of edit mode, the Visual Editor does not change the Content Security Policy of the frontend.
