@@ -14,6 +14,12 @@ import {CUTOUT_PADDING_BLOCK, CUTOUT_PADDING_INLINE, FIELD_SELECTOR, snapToScree
 
 const HOVER_LEAVE_DELAY = 50; // ms
 
+// the badge of a hidden element, see .border.hidden::after
+const BADGE_SIZE = 28; // px
+const BADGE_INSET = 8; // px
+// the badge goes away when the pointer comes this near, so the editor sees the content under it
+const BADGE_NEAR_DISTANCE = 40; // px
+
 /**
  * @extends {HTMLElement}
  */
@@ -36,6 +42,7 @@ export class VeContentElement extends LitElement {
     showHidden: {type: Boolean, state: true, attribute: false},
     isHovered: {type: Boolean, state: true, attribute: false},
     isFocusVisibleWithin: {type: Boolean, state: true, attribute: false},
+    isPointerNearBadge: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
     showElementOverlay: {type: Boolean, attribute: false},
   };
@@ -95,6 +102,8 @@ export class VeContentElement extends LitElement {
     super();
     this.onDragInProgressChange = this.#onDragInProgressChange.bind(this);
     this.onShowHiddenChange = this.#onShowHiddenChange.bind(this);
+    this.onPointerMove = this.#onPointerMove.bind(this);
+    this.frameRect = null;
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved = null;
     this.showHidden = showHiddenActive.get();
@@ -137,6 +146,10 @@ export class VeContentElement extends LitElement {
     super.connectedCallback();
 
     this.resizeObserver.observe(this);
+    // a moved element is connected again, and it does not see a change of isHidden then
+    if (this.isHidden) {
+      window.addEventListener('pointermove', this.onPointerMove, {passive: true});
+    }
 
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
     showHiddenActive.addEventListener('change', this.onShowHiddenChange);
@@ -183,6 +196,7 @@ export class VeContentElement extends LitElement {
     this.resizeObserver.disconnect();
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
     showHiddenActive.removeEventListener('change', this.onShowHiddenChange);
+    window.removeEventListener('pointermove', this.onPointerMove);
     this.unsubscribeSyncContentElementDeleted?.();
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved?.();
@@ -211,6 +225,7 @@ export class VeContentElement extends LitElement {
    */
   #updateFrame() {
     const rect = this.#computeFrameRect();
+    this.frameRect = rect;
     const properties = {
       '--_ve-frame-top': rect ? `${rect.top}px` : null,
       '--_ve-frame-left': rect ? `${rect.left}px` : null,
@@ -257,6 +272,16 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   willUpdate(changedProperties) {
+    this.#followPointerOnChange(changedProperties);
+  }
+
+  /**
+   * After the render, because the fields of the element are only on the page when the first render puts the slot
+   * into the shadow root. The browser draws the page after this, so the frame does not show at an old position.
+   *
+   * @param changedProperties {Map<PropertyKey, unknown>}
+   */
+  #updateFrameOnChange(changedProperties) {
     if (!this.#hasFrameArea()) {
       return;
     }
@@ -266,6 +291,47 @@ export class VeContentElement extends LitElement {
         return;
       }
     }
+  }
+
+  /**
+   * Only a hidden element has a badge, so only a hidden element follows the pointer.
+   *
+   * @param changedProperties {Map<PropertyKey, unknown>}
+   */
+  #followPointerOnChange(changedProperties) {
+    if (!changedProperties.has('isHidden')) {
+      return;
+    }
+    if (!this.isHidden) {
+      window.removeEventListener('pointermove', this.onPointerMove);
+      this.isPointerNearBadge = false;
+      return;
+    }
+    window.addEventListener('pointermove', this.onPointerMove, {passive: true});
+  }
+
+  /**
+   * @param event {PointerEvent}
+   */
+  #onPointerMove(event) {
+    this.isPointerNearBadge = this.#isNearBadge(event.clientX, event.clientY);
+  }
+
+  /**
+   * The badge is in the top right corner of the area of the frame.
+   *
+   * @param x {number}
+   * @param y {number}
+   * @return {boolean}
+   */
+  #isNearBadge(x, y) {
+    const host = this.getBoundingClientRect();
+    const frame = this.frameRect ?? {top: 0, left: 0, width: host.width};
+    const top = host.top + frame.top + BADGE_INSET;
+    const right = host.left + frame.left + frame.width - BADGE_INSET;
+    const distanceX = Math.max(right - BADGE_SIZE - x, 0, x - right);
+    const distanceY = Math.max(top - y, 0, y - top - BADGE_SIZE);
+    return Math.hypot(distanceX, distanceY) <= BADGE_NEAR_DISTANCE;
   }
 
   #onShowHiddenChange() {
@@ -353,6 +419,7 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   updated(changedProperties) {
+    this.#updateFrameOnChange(changedProperties);
     // the spotlight cuts a hole around the visible action bar, so it needs to know when that changes
     if (changedProperties.has('isHovered') || changedProperties.has('isFocusVisibleWithin') || changedProperties.has('isHidden')) {
       window.dispatchEvent(new CustomEvent('ve-spotlight-refresh'));
@@ -440,13 +507,15 @@ export class VeContentElement extends LitElement {
           ></ve-drop-zone>`
           : ''
       }
-      <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
+      <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.isPointerNearBadge ? ' nearBadge' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
       ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame"></div>` : ''}
     `;
   }
 
   static styles = css`
     :host {
+      /* CUTOUT_RADIUS, the top left corner is where the action bar attaches */
+      --_ve-frame-radius: 0 5px 5px 5px;
       display: block;
       position: relative;
       /* reset overflow as this breaks the drag handle */
@@ -478,6 +547,7 @@ export class VeContentElement extends LitElement {
       left: var(--_ve-frame-left, 0px);
       width: var(--_ve-frame-width, 100%);
       height: var(--_ve-frame-height, 100%);
+      border-radius: var(--_ve-frame-radius);
       background: var(--ve-hidden-background);
       backdrop-filter: var(--ve-hidden-filter);
       transition: opacity 0.2s;
@@ -485,6 +555,10 @@ export class VeContentElement extends LitElement {
 
     /* the editor reads and edits the content, the badge still shows that the element is hidden */
     .border.hidden.active::before {
+      opacity: 0;
+    }
+
+    .border.hidden.nearBadge::after {
       opacity: 0;
     }
 
@@ -496,6 +570,7 @@ export class VeContentElement extends LitElement {
       left: calc(var(--_ve-frame-left, 0px) + var(--_ve-frame-width, 100%) - 36px);
       width: 28px;
       height: 28px;
+      transition: opacity 0.2s;
       box-sizing: border-box;
       border-radius: 999px;
       background:
@@ -530,7 +605,7 @@ export class VeContentElement extends LitElement {
       background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
       mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
       mask-composite: exclude;
-      border-radius: 0 5px 5px 5px; /* CUTOUT_RADIUS, the top left corner is where the action bar attaches */
+      border-radius: var(--_ve-frame-radius);
     }
 
     .action-bar {

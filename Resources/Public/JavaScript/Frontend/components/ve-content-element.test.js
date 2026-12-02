@@ -461,6 +461,9 @@ async function getHiddenOverlay(page) {
   return page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
+    // a transition only starts when the browser calculates the styles
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
     await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
     const overlay = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
     return {
@@ -552,5 +555,68 @@ test('ve-content-element puts the stripes and the badge of a hidden content elem
   });
 
   assert.deepEqual(overlay, frame);
+  await page.close();
+});
+
+test('ve-content-element gives the stripes of a hidden content element the corners of its frame', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  const stripes = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').borderRadius;
+  });
+  await page.hover('#text');
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.frame')).borderRadius;
+  });
+
+  assert.equal(stripes, frame);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{x: number, y: number, opacity: string}>} the center of the badge on the page and its opacity
+ */
+async function getBadge(page) {
+  return page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    // a transition only starts when the browser calculates the styles
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
+    await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
+    const host = element.getBoundingClientRect();
+    const badge = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after');
+    return {
+      x: host.left + parseFloat(badge.left) + parseFloat(badge.width) / 2,
+      y: host.top + parseFloat(badge.top) + parseFloat(badge.height) / 2,
+      opacity: badge.opacity,
+    };
+  });
+}
+
+test('ve-content-element hides the badge of a hidden content element when the mouse comes near it', async () => {
+  const page = await openPage(hiddenElementWithField);
+  const badge = await getBadge(page);
+
+  // left of the badge, not on it
+  await page.mouse.move(badge.x - 30, badge.y);
+
+  assert.equal((await getBadge(page)).opacity, '0');
+  await page.close();
+});
+
+test('ve-content-element shows the badge of a hidden content element when the mouse is far from it', async () => {
+  const page = await openPage(hiddenElementWithField);
+  const badge = await getBadge(page);
+
+  await page.mouse.move(badge.x - 30, badge.y);
+  await page.mouse.move(badge.x - 200, badge.y + 60);
+
+  assert.equal((await getBadge(page)).opacity, '1');
   await page.close();
 });
