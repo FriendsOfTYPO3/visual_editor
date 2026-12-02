@@ -464,7 +464,10 @@ async function getHiddenOverlay(page) {
     // a transition only starts when the browser calculates the styles
     getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
     getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
-    await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
+    // a transition that turns back is cancelled and replaced by a new one
+    for (let animations = element.shadowRoot.getAnimations(); animations.length; animations = element.shadowRoot.getAnimations()) {
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
     const overlay = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
     return {
       opacity: overlay.opacity,
@@ -588,7 +591,10 @@ async function getBadge(page) {
     // a transition only starts when the browser calculates the styles
     getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
     getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
-    await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
+    // a transition that turns back is cancelled and replaced by a new one
+    for (let animations = element.shadowRoot.getAnimations(); animations.length; animations = element.shadowRoot.getAnimations()) {
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
     const host = element.getBoundingClientRect();
     const badge = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after');
     return {
@@ -616,6 +622,18 @@ test('ve-content-element shows the badge of a hidden content element when the mo
 
   await page.mouse.move(badge.x - 30, badge.y);
   await page.mouse.move(badge.x - 200, badge.y + 60);
+
+  assert.equal((await getBadge(page)).opacity, '1');
+  await page.close();
+});
+
+test('ve-content-element shows the badge of a hidden content element again when the page scrolls it away from the mouse', async () => {
+  const page = await openPage(`${hiddenElementWithField}<div style="height: 2000px;"></div>`);
+  const badge = await getBadge(page);
+
+  await page.mouse.move(badge.x - 30, badge.y);
+  await page.mouse.wheel(0, 400);
+  await page.waitForFunction(() => window.scrollY === 400);
 
   assert.equal((await getBadge(page)).opacity, '1');
   await page.close();

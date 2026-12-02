@@ -103,7 +103,10 @@ export class VeContentElement extends LitElement {
     this.onDragInProgressChange = this.#onDragInProgressChange.bind(this);
     this.onShowHiddenChange = this.#onShowHiddenChange.bind(this);
     this.onPointerMove = this.#onPointerMove.bind(this);
+    this.onPointerLeave = this.#onPointerLeave.bind(this);
+    this.onScroll = this.#updateBadge.bind(this);
     this.frameRect = null;
+    this.pointer = null;
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved = null;
     this.showHidden = showHiddenActive.get();
@@ -148,7 +151,7 @@ export class VeContentElement extends LitElement {
     this.resizeObserver.observe(this);
     // a moved element is connected again, and it does not see a change of isHidden then
     if (this.isHidden) {
-      window.addEventListener('pointermove', this.onPointerMove, {passive: true});
+      this.#startFollowingPointer();
     }
 
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
@@ -196,7 +199,7 @@ export class VeContentElement extends LitElement {
     this.resizeObserver.disconnect();
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
     showHiddenActive.removeEventListener('change', this.onShowHiddenChange);
-    window.removeEventListener('pointermove', this.onPointerMove);
+    this.#stopFollowingPointer();
     this.unsubscribeSyncContentElementDeleted?.();
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved?.();
@@ -303,18 +306,56 @@ export class VeContentElement extends LitElement {
       return;
     }
     if (!this.isHidden) {
-      window.removeEventListener('pointermove', this.onPointerMove);
-      this.isPointerNearBadge = false;
+      this.#stopFollowingPointer();
       return;
     }
+    this.#startFollowingPointer();
+  }
+
+  #startFollowingPointer() {
     window.addEventListener('pointermove', this.onPointerMove, {passive: true});
+    // the page scrolls the badge to the pointer or away from it, without a move of the pointer
+    window.addEventListener('scroll', this.onScroll, {passive: true, capture: true});
+    document.documentElement.addEventListener('pointerleave', this.onPointerLeave);
+  }
+
+  #stopFollowingPointer() {
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('scroll', this.onScroll, {capture: true});
+    document.documentElement.removeEventListener('pointerleave', this.onPointerLeave);
+    this.pointer = null;
+    this.isPointerNearBadge = false;
   }
 
   /**
    * @param event {PointerEvent}
    */
   #onPointerMove(event) {
-    this.isPointerNearBadge = this.#isNearBadge(event.clientX, event.clientY);
+    this.pointer = {x: event.clientX, y: event.clientY};
+    this.#updateBadge();
+  }
+
+  #onPointerLeave() {
+    this.pointer = null;
+    this.#updateBadge();
+  }
+
+  #updateBadge() {
+    this.isPointerNearBadge = this.#isPointerNearBadge();
+  }
+
+  /**
+   * @return {boolean}
+   */
+  #isPointerNearBadge() {
+    if (this.pointer === null) {
+      return false;
+    }
+    // "Show hidden" is off, so the element and its badge are not on the page
+    if (this.hideBecauseHidden) {
+      return false;
+    }
+    return this.#isNearBadge(this.pointer.x, this.pointer.y);
   }
 
   /**
