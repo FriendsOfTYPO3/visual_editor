@@ -8,6 +8,7 @@ use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\VisualEditor\BackwardsCompatibility\AssetCspOption;
 
 final class AssetCspOptionTest extends TestCase
@@ -19,7 +20,10 @@ final class AssetCspOptionTest extends TestCase
     #[DataProvider('majorVersionDataProvider')]
     public function returnsTheOptionKeyOfTheTypo3Version(int $majorVersion, array $expected): void
     {
-        self::assertSame($expected, AssetCspOption::forMajorVersion($majorVersion));
+        $typo3Version = $this->createStub(Typo3Version::class);
+        $typo3Version->method('getMajorVersion')->willReturn($majorVersion);
+
+        self::assertSame($expected, (new AssetCspOption($typo3Version))->get());
     }
 
     public static function majorVersionDataProvider(): Generator

@@ -33,6 +33,7 @@ final readonly class EditModeService
         private LocalizationService $localizationService,
         private FormProtectionFactory $formProtectionFactory,
         private Typo3Version $typo3Version,
+        private AssetCspOption $assetCspOption,
         private AllowedOriginService $allowedOriginService,
         private UrlGenerationService $urlGenerationService,
     ) {
@@ -113,7 +114,7 @@ if (window.parent === window && window.veInfo) {
                 [
                     'type' => 'text/javascript',
                 ],
-                AssetCspOption::forMajorVersion($this->typo3Version->getMajorVersion()),
+                $this->assetCspOption->get(),
             );
         }
     }
