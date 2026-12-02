@@ -92,7 +92,10 @@ final class EditModeServiceAssetsTest extends FunctionalTestCase
 
         self::assertSame(200, $response->getStatusCode());
         $policy = $response->getHeaderLine('Content-Security-Policy');
-        self::assertSame(1, preg_match("/'nonce-([^']+)'/", $policy, $matches), 'The policy has no nonce: ' . $policy);
+        if (preg_match("/'nonce-([^']+)'/", $policy, $matches) !== 1) {
+            self::fail('The policy has no nonce: ' . $policy);
+        }
+
         self::assertMatchesRegularExpression(
             '/<script[^>]* nonce="' . preg_quote($matches[1], '/') . '"[^>]*>\\s*window\\.TYPO3 = /',
             (string)$response->getBody(),
