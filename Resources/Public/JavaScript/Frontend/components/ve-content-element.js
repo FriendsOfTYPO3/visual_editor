@@ -10,7 +10,7 @@ import {getAddAboveUidPid} from '@typo3/visual-editor/Frontend/components/add-ab
 import {shouldHideContentElement} from '@typo3/visual-editor/Frontend/components/should-hide-content-element';
 import {syncContentElementMoved} from '@typo3/visual-editor/Frontend/components/sync-content-element-moved';
 import {showHiddenActive} from '@typo3/visual-editor/Shared/local-stores';
-import {CUTOUT_PADDING_BLOCK, CUTOUT_PADDING_INLINE, FIELD_SELECTOR} from '@typo3/visual-editor/Frontend/cutout-geometry';
+import {CUTOUT_PADDING_BLOCK, CUTOUT_PADDING_INLINE, FIELD_SELECTOR, snapToScreenPixel} from '@typo3/visual-editor/Frontend/cutout-geometry';
 
 const HOVER_LEAVE_DELAY = 50; // ms
 
@@ -200,11 +200,10 @@ export class VeContentElement extends LitElement {
   #updateFrame() {
     const rect = this.#computeFrameRect();
     const properties = {
-      // whole pixels, so the action bar and its cut-out in the spotlight do not end in the middle of a pixel
-      '--ve-frame-top': rect ? `${Math.round(rect.top)}px` : null,
-      '--ve-frame-left': rect ? `${Math.round(rect.left)}px` : null,
-      '--ve-frame-width': rect ? `${Math.round(rect.width)}px` : null,
-      '--ve-frame-height': rect ? `${Math.round(rect.height)}px` : null,
+      '--ve-frame-top': rect ? `${rect.top}px` : null,
+      '--ve-frame-left': rect ? `${rect.left}px` : null,
+      '--ve-frame-width': rect ? `${rect.width}px` : null,
+      '--ve-frame-height': rect ? `${rect.height}px` : null,
     };
     for (const [name, value] of Object.entries(properties)) {
       if (value === null) {
@@ -227,11 +226,12 @@ export class VeContentElement extends LitElement {
       return null;
     }
 
+    // on pixels of the screen, so the frame, the action bar and their cut-outs in the spotlight do not end in the middle of a pixel
     const hostRect = this.getBoundingClientRect();
-    const left = Math.min(...rects.map(rect => rect.left)) - CUTOUT_PADDING_INLINE;
-    const top = Math.min(...rects.map(rect => rect.top)) - CUTOUT_PADDING_BLOCK;
-    const right = Math.max(...rects.map(rect => rect.right)) + CUTOUT_PADDING_INLINE;
-    const bottom = Math.max(...rects.map(rect => rect.bottom)) + CUTOUT_PADDING_BLOCK;
+    const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)) - CUTOUT_PADDING_INLINE);
+    const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)) - CUTOUT_PADDING_BLOCK);
+    const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)) + CUTOUT_PADDING_INLINE);
+    const bottom = snapToScreenPixel(Math.max(...rects.map(rect => rect.bottom)) + CUTOUT_PADDING_BLOCK);
 
     return {
       top: top - hostRect.top,
@@ -497,10 +497,12 @@ export class VeContentElement extends LitElement {
       /* Drawn inside: the area around the cut-out is dimmed by the spotlight, a line outside would be dimmed with it.
          A 1px ring of alternating accent and light dashes: one of the two always stands out from the page behind it,
          light or dark. A blend mode is not reliable here, it does not see a page background painted on the canvas.
-         "in srgb": Firefox renders the hard stops wrong for theme colors given as color(srgb ...) without it. */
-      padding: 1px;
-      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent, #5432fe) 0 3px, color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent) 3px 6px);
-      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+         "in srgb": Firefox renders the hard stops wrong for theme colors given as color(srgb ...) without it.
+         A border and not a padding: at a scale such as 125 %, the browser rounds each edge of a padding in a different way,
+         but it gives each edge of a border the same width. */
+      border: 1px solid transparent;
+      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent, #5432fe) 0 3px, color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent) 3px 6px) border-box;
+      mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
       mask-composite: exclude;
       border-radius: 0 5px 5px 5px; /* CUTOUT_RADIUS, the top left corner is where the action bar attaches */
     }

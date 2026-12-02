@@ -3,7 +3,7 @@
 // Outside the holes: NOT click-through (blocked). Inside the holes: click-through.
 // Fixes overlapping holes by union-merging rectangles before building the evenodd path.
 
-import {CUTOUT_PADDING_BLOCK, CUTOUT_PADDING_INLINE, CUTOUT_RADIUS} from '@typo3/visual-editor/Frontend/cutout-geometry';
+import {CUTOUT_PADDING_BLOCK, CUTOUT_PADDING_INLINE, CUTOUT_RADIUS, snapToScreenPixel} from '@typo3/visual-editor/Frontend/cutout-geometry';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -406,6 +406,12 @@ function computeHolesFromTargets() {
       right = Math.min(right, visible.right);
       bottom = Math.min(bottom, visible.bottom);
     }
+
+    // on the same pixels of the screen as the hover frame of the content element
+    left = snapToScreenPixel(left);
+    top = snapToScreenPixel(top);
+    right = snapToScreenPixel(right);
+    bottom = snapToScreenPixel(bottom);
 
     const x = left + window.scrollX;
     const y = top + window.scrollY;

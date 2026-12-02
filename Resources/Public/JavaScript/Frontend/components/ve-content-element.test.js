@@ -66,14 +66,25 @@ function pageHtml(body) {
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
 
+// at a scale of 125 %, one CSS pixel covers 1.25 pixels of the screen, and 0.4px is not on a pixel of the screen
+const textAtFractionalPosition = `
+  <div style="height: 73.4px;"></div>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord style="display: block; margin: 0 47.3px; padding: 10px 0;">
+    <ve-editable-text id="text" style="display: block;">Text of the content element</ve-editable-text>
+    <p style="margin: 20px 0 0;">Not editable</p>
+  </ve-content-element>`;
+
 let browser;
+let scaledBrowser;
 
 before(async () => {
   browser = await chromium.launch();
+  scaledBrowser = await chromium.launch({args: ['--force-device-scale-factor=1.25', '--window-size=800,600']});
 });
 
 after(async () => {
   await browser?.close();
+  await scaledBrowser?.close();
 });
 
 /**
@@ -125,7 +136,26 @@ async function resolvePath(path, body) {
  * @returns {Promise<import('playwright').Page>}
  */
 async function openPage(body = textAndImage) {
-  const page = await browser.newPage({viewport: {width: 800, height: 600}});
+  return openPageIn(await browser.newPage({viewport: {width: 800, height: 600}}), body);
+}
+
+/**
+ * Opens the page on a display with a scale of 125 %.
+ *
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openScaledPage(body) {
+  // a viewport would replace the scale of the display
+  return openPageIn(await scaledBrowser.newPage({viewport: null}), body);
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageIn(page, body) {
   await page.route('http://content-element.test/**', async (route) => {
     const resource = await resolvePath(decodeURIComponent(new URL(route.request().url()).pathname), body);
     if (resource === null) {
@@ -270,5 +300,115 @@ test('ve-content-element draws its frame over a header of the site', async () =>
   const colors = await getColorsOnTopEdgeOfFrame(page);
 
   assert.notDeepEqual(colors, colors.map(() => 'rgb(255, 0, 0)'));
+  await page.close();
+});
+
+/**
+ * Returns how many rows or columns of screen pixels the frame paints on each edge.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{top: number, right: number, bottom: number, left: number}>}
+ */
+async function getEdgeWidthsOfFrame(page) {
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const scale = window.devicePixelRatio;
+    return {
+      top: Math.round(rect.top * scale),
+      right: Math.round(rect.right * scale),
+      bottom: Math.round(rect.bottom * scale),
+      left: Math.round(rect.left * scale),
+    };
+  });
+  const screenshot = await page.screenshot({scale: 'device'});
+  return page.evaluate(async ({source, frame}) => {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+
+    // the page is white, and the frame paints a part of each line with the accent color
+    const isPainted = (x, y) => pixels[(y * image.width + x) * 4] < 240;
+    // right of the action bar, which sits on the top edge
+    const isRowPainted = (y) => {
+      for (let x = Math.round((frame.left + frame.right) / 2); x < frame.right - 20; x++) {
+        if (isPainted(x, y)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const isColumnPainted = (x) => {
+      for (let y = frame.top + 20; y < frame.bottom - 20; y++) {
+        if (isPainted(x, y)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const countPaintedLines = (edge, isLinePainted) => {
+      let count = 0;
+      for (let line = edge - 3; line <= edge + 3; line++) {
+        if (isLinePainted(line)) {
+          count++;
+        }
+      }
+      return count;
+    };
+
+    return {
+      top: countPaintedLines(frame.top, isRowPainted),
+      right: countPaintedLines(frame.right, isColumnPainted),
+      bottom: countPaintedLines(frame.bottom, isRowPainted),
+      left: countPaintedLines(frame.left, isColumnPainted),
+    };
+  }, {source: 'data:image/png;base64,' + screenshot.toString('base64'), frame});
+}
+
+test('ve-content-element draws all edges of its frame with the same width on a display with a scale of 125 %', async () => {
+  const page = await openScaledPage(textAtFractionalPosition);
+
+  await page.hover('#text');
+
+  assert.deepEqual(await getEdgeWidthsOfFrame(page), {top: 1, right: 1, bottom: 1, left: 1});
+  await page.close();
+});
+
+test('ve-content-element puts its frame on the pixels of the spotlight cut-out on a display with a scale of 125 %', async () => {
+  const page = await openScaledPage(textAtFractionalPosition);
+  await page.evaluate(async () => {
+    const spotlight = await import('@typo3/visual-editor/Frontend/spotlight-overlay');
+    spotlight.highlight('ve-editable-text');
+  });
+
+  await page.hover('#text');
+  // the cut-out of the action bar has rounded corners and is a path, the cut-out of the field is a rect
+  const {frame, cutOut} = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const scale = window.devicePixelRatio;
+    const onScreen = value => Math.round(value * scale * 100) / 100;
+    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const hole = document.querySelector('#spotlightOverlay mask rect[rx]');
+    const x = Number(hole.getAttribute('x')) - window.scrollX;
+    const y = Number(hole.getAttribute('y')) - window.scrollY;
+    return {
+      frame: [frame.left, frame.top, frame.right, frame.bottom].map(onScreen),
+      cutOut: [x, y, x + Number(hole.getAttribute('width')), y + Number(hole.getAttribute('height'))].map(onScreen),
+    };
+  });
+
+  // the browser stores a position in steps of 1/64 CSS pixel
+  const tolerance = 0.05;
+  for (const [index, edge] of frame.entries()) {
+    assert.ok(Math.abs(edge - cutOut[index]) < tolerance, `frame ${frame} and cut-out ${cutOut} are not on the same pixels`);
+    assert.ok(Math.abs(edge - Math.round(edge)) < tolerance, `frame ${frame} is not on whole pixels of the screen`);
+  }
   await page.close();
 });
