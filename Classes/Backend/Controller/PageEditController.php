@@ -59,6 +59,7 @@ use TYPO3\CMS\Core\Type\Bitmask\Permission;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Versioning\VersionState;
 use TYPO3\CMS\VisualEditor\Backend\View\PageEditViewMode;
+use TYPO3\CMS\VisualEditor\BackwardsCompatibility\AssetCspOption;
 use TYPO3\CMS\VisualEditor\Service\AllowedOriginService;
 
 use function array_column;
@@ -109,6 +110,7 @@ final class PageEditController
         private readonly TcaSchemaFactory $tcaSchemaFactory,
         private readonly PackageManager $packageManager,
         private readonly Typo3Version $typo3Version,
+        private readonly AssetCspOption $assetCspOption,
         private readonly ConnectionPool $connectionPool,
         private readonly AssetCollector $assetCollector,
         private readonly Context $context,
@@ -259,9 +261,7 @@ final class PageEditController
             [
                 'type' => 'text/javascript',
             ],
-            [
-                'useNonce' => true,
-            ],
+            $this->assetCspOption->get(),
         );
 
         $view->assignMultiple([
