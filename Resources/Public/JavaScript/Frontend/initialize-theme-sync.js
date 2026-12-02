@@ -90,11 +90,19 @@ export function initializeThemeSync() {
 
   try {
     const backendWindow = window.parent;
-    new MutationObserver(applyBackendTheme).observe(backendWindow.document.documentElement, {
+    const observer = new MutationObserver(applyBackendTheme);
+    observer.observe(backendWindow.document.documentElement, {
       attributes: true,
       attributeFilter: ['data-color-scheme', 'data-theme'],
     });
-    backendWindow.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyBackendTheme);
+    const colorScheme = backendWindow.matchMedia('(prefers-color-scheme: dark)');
+    colorScheme.addEventListener('change', applyBackendTheme);
+
+    // the backend window stays open while this page reloads, and its listeners would keep this page in the memory
+    window.addEventListener('pagehide', () => {
+      observer.disconnect();
+      colorScheme.removeEventListener('change', applyBackendTheme);
+    }, {once: true});
   } catch {
     // see above
   }
