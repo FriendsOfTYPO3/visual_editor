@@ -160,7 +160,8 @@ img[data-veedit] {
     cursor: pointer;
   }
 
-  &:focus {
+  /* a click also focuses the image, and the edit sidebar gives the focus back when it closes: only show the keyboard focus */
+  &:focus-visible {
     outline-color: var(--ve-accent, #5432fe);
   }
 }
@@ -194,12 +195,12 @@ img[data-veedit] {
   background-repeat: var(--ve-ring-repeats), repeat;
 }
 
-*:has(> img[data-veedit]:hover:not(:focus))::before {
+*:has(> img[data-veedit]:hover:not(:focus-visible))::before {
   opacity: 1;
 }
 
 /* focused: the tint and the hatch of a focused empty field, the outline of the image is the ring */
-*:has(> img[data-veedit]:focus)::before {
+*:has(> img[data-veedit]:focus-visible)::before {
   opacity: 1;
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 24%, transparent);
   background-image: var(--ve-image-hatch);
@@ -226,6 +227,6 @@ img[data-veedit] {
 }
 
 *:has(> img[data-veedit]:hover)::after,
-*:has(> img[data-veedit]:focus)::after {
+*:has(> img[data-veedit]:focus-visible)::after {
   opacity: 1;
 }
