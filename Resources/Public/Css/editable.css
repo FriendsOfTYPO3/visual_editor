@@ -21,6 +21,14 @@
     --ve-ring-width: 2px;
     --ve-changed-strength: 10%;
     --ve-changed-dark-strength: 20%;
+    --ve-hidden-background: repeating-linear-gradient(
+      -45deg,
+      rgba(128, 128, 128, 0.35),
+      rgba(128, 128, 128, 0.35) 12px,
+      rgba(128, 128, 128, 0.2) 12px,
+      rgba(128, 128, 128, 0.2) 24px
+    );
+    --ve-hidden-filter: saturate(0%);
   }
 }
 
