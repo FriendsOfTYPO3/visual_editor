@@ -342,3 +342,71 @@ test('ve-editable-text resets to the initial value after the element is moved in
   assert.deepEqual(pageErrors, []);
   await page.close();
 });
+
+/**
+ * @returns {Promise<{page: import('playwright').Page, pageErrors: Error[]}>}
+ */
+async function openLinkedText() {
+  const {page, pageErrors} = await openPage();
+  await page.evaluate(() => {
+    document.body.innerHTML = '<div><a id="link" href="#followed">'
+      + '<ve-editable-text id="linked" table="tt_content" uid="1" field="header" name="header" value="Link text"'
+      + ` validation='{"required":false,"allowNewlines":false}'>Link text</ve-editable-text>`
+      + '</a></div><div id="elsewhere">Elsewhere</div>';
+  });
+  await defineEditableText(page);
+  await page.evaluate(() => document.querySelector('ve-editable-text').updateComplete);
+  return {page, pageErrors};
+}
+
+test('ve-editable-text inside a link starts editing on left click instead of following the link', async () => {
+  const {page, pageErrors} = await openLinkedText();
+
+  await page.locator('ve-editable-text').click();
+
+  assert.equal(await page.evaluate(() => location.hash), '');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
+test('ve-editable-text inside a link follows the link on Ctrl click', async () => {
+  const {page, pageErrors} = await openLinkedText();
+
+  await page.locator('ve-editable-text').click({modifiers: ['Control']});
+
+  assert.equal(await page.evaluate(() => location.hash), '#followed');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
+test('ve-editable-text inside a link follows the link on middle click', async () => {
+  const {page, pageErrors} = await openLinkedText();
+
+  await page.locator('ve-editable-text').click({button: 'middle'});
+
+  assert.equal(await page.evaluate(() => location.hash), '#followed');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
+test('ve-editable-text inside a link does not follow the link on Ctrl right click', async () => {
+  const {page, pageErrors} = await openLinkedText();
+
+  await page.locator('ve-editable-text').click({button: 'right', modifiers: ['Control']});
+
+  assert.equal(await page.evaluate(() => location.hash), '');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
+test('ve-editable-text restores the original href when the pointer leaves the field', async () => {
+  const {page, pageErrors} = await openLinkedText();
+
+  await page.locator('ve-editable-text').hover();
+  assert.equal(await page.locator('#link').getAttribute('href'), null);
+
+  await page.locator('#elsewhere').hover();
+  assert.equal(await page.locator('#link').getAttribute('href'), '#followed');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
