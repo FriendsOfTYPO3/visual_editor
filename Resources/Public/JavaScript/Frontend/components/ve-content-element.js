@@ -529,13 +529,24 @@ export class VeContentElement extends LitElement {
       --ve-cutout-padding-inline: 0;
       --ve-cutout-radius: var(--ve-button-radius, 3px);
       --ve-cutout-round: top;
-      /* no outline: the shadow lifts the bar off the page */
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.35);
       z-index: 10100;
       font-size: 13px;
       line-height: 1.4;
 
       transition: opacity 0.2s ease;
+    }
+
+    /* No outline: the shadow lifts the bar off the page. The bar sits on the frame like a tab, so the shadow falls
+       only to the top and to the sides, not over the content element. A clip-path on the bar itself would also cut off
+       the bridge for the pointer below it. */
+    .action-bar::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 -1px 3px rgba(0, 0, 0, 0.16), 0 -2px 12px rgba(0, 0, 0, 0.12);
+      clip-path: inset(-16px -16px 0 -16px);
     }
 
     /* The frame can reach above this element. This keeps the pointer on the action bar while it crosses that gap. */

@@ -264,19 +264,14 @@ test('ve-content-element shows its action bar when the keyboard moves the focus 
 });
 
 /**
- * Returns the colors of the screen along the top edge of the frame, right of the action bar.
+ * Returns the colors of the screen along a row of pixels.
  *
  * @param {import('playwright').Page} page
+ * @param {{x: number, y: number, width: number}} row
  * @returns {Promise<string[]>}
  */
-async function getColorsOnTopEdgeOfFrame(page) {
-  const frame = await page.evaluate(async () => {
-    const element = document.getElementById('element');
-    await element.updateComplete;
-    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
-    return {top: Math.round(rect.top), right: Math.round(rect.right)};
-  });
-  const screenshot = await page.screenshot({clip: {x: frame.right - 40, y: frame.top, width: 24, height: 1}});
+async function getColorsOfRow(page, row) {
+  const screenshot = await page.screenshot({clip: {...row, height: 1}});
   return page.evaluate(async (source) => {
     const image = new Image();
     image.src = source;
@@ -291,6 +286,22 @@ async function getColorsOnTopEdgeOfFrame(page) {
     }
     return colors;
   }, 'data:image/png;base64,' + screenshot.toString('base64'));
+}
+
+/**
+ * Returns the colors of the screen along the top edge of the frame, right of the action bar.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>}
+ */
+async function getColorsOnTopEdgeOfFrame(page) {
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    return {top: Math.round(rect.top), right: Math.round(rect.right)};
+  });
+  return getColorsOfRow(page, {x: frame.right - 40, y: frame.top, width: 24});
 }
 
 test('ve-content-element draws its frame over a header of the site', async () => {
@@ -410,5 +421,22 @@ test('ve-content-element puts its frame on the pixels of the spotlight cut-out o
     assert.ok(Math.abs(edge - cutOut[index]) < tolerance, `frame ${frame} and cut-out ${cutOut} are not on the same pixels`);
     assert.ok(Math.abs(edge - Math.round(edge)) < tolerance, `frame ${frame} is not on whole pixels of the screen`);
   }
+  await page.close();
+});
+
+test('ve-content-element casts no shadow of its action bar over the content element', async () => {
+  const page = await openPage();
+
+  await page.hover('#image');
+  // below the frame line under the action bar, in the space between the frame and the image
+  const bar = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const rect = element.shadowRoot.querySelector('.action-bar').getBoundingClientRect();
+    return {x: Math.round(rect.left) + 2, y: Math.round(rect.bottom) + 3, width: Math.round(rect.width) - 4};
+  });
+  const colors = await getColorsOfRow(page, bar);
+
+  assert.deepEqual(colors, colors.map(() => 'rgb(255, 255, 255)'));
   await page.close();
 });
