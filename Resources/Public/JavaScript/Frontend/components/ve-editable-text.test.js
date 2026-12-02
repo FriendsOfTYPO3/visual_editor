@@ -558,6 +558,52 @@ test('ve-editable-text stores line breaks of text with CSS text-transform', asyn
   await page.close();
 });
 
+/**
+ * Holds the callbacks of requestAnimationFrame until releaseAnimationFrames() runs them,
+ * like a browser that is too busy to render the next frame at once.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<void>}
+ */
+async function holdAnimationFrames(page) {
+  await page.evaluate(() => {
+    window.heldAnimationFrames = [];
+    window.requestAnimationFrame = callback => window.heldAnimationFrames.push(callback);
+  });
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<void>}
+ */
+async function releaseAnimationFrames(page) {
+  await page.evaluate(() => {
+    const callbacks = window.heldAnimationFrames.splice(0);
+    for (const callback of callbacks) {
+      callback(performance.now());
+    }
+  });
+}
+
+test('ve-editable-text keeps a line break that is typed before the next frame after the focus', async () => {
+  const {page, pageErrors} = await openPage();
+  await page.evaluate(html => document.body.innerHTML = html, editableText('multiline', 'Straße', {allowNewlines: true}).replace('<ve-editable-text ', '<ve-editable-text allownewlines '));
+  await defineEditableText(page);
+  await getEditableTextStates(page);
+  await holdAnimationFrames(page);
+
+  await page.locator('#multiline .slot').focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Enter');
+  await releaseAnimationFrames(page);
+  await page.keyboard.type('Weg');
+  await page.locator('#multiline .slot').blur();
+
+  assert.deepEqual(await getStoredData(page), {tt_content: {1: {multiline: 'Straße\nWeg'}}});
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
 test('ve-editable-text keeps non-breaking spaces of text with CSS text-transform', async () => {
   const {page, pageErrors} = await openPage();
   await page.evaluate(html => document.body.innerHTML = html, `<div style="text-transform: uppercase">${editableText('nbsp', '10\u00a0km Weg', {})}</div>`);

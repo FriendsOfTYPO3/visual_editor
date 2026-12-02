@@ -451,9 +451,15 @@ export class VeEditableText extends LitElement {
       focused: true,
     }, 'parent');
 
+    const textAtFocus = this.#getSlot()?.innerText;
     // in chromium, we need to wait until we can the caret position
     requestAnimationFrame(() => {
       const element = this.#getSlot();
+      // when the browser is busy, the user can type before this frame: do not overwrite that text
+      if (element?.innerText !== textAtFocus) {
+        return;
+      }
+
       const caret = getCaretOffset(element);
       const newCaretPosition = this.#storedTextToEditableText(this.value.slice(0, caret)).length;
 
