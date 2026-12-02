@@ -28,8 +28,14 @@ function activateImage(image) {
     active.removeAttribute('data-ve-active');
   }
   image.setAttribute('data-ve-active', '');
+
+  const highlight = getHighlight();
+  // the anchor must come before the highlight, also an image that a script of the site adds later
+  if (highlight.nextElementSibling) {
+    document.body.append(highlight);
+  }
   // CSS cannot give the corners of the image to another element
-  getHighlight().style.setProperty('--ve-image-radius', getComputedStyle(image).borderRadius);
+  highlight.style.setProperty('--ve-image-radius', getComputedStyle(image).borderRadius);
 }
 
 export function initializeImageHandling() {

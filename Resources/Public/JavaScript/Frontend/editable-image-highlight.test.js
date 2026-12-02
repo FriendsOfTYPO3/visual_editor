@@ -213,3 +213,23 @@ test('the highlight lies over the image under the mouse when two editable images
   assert.equal(rects[1], rects[0]);
   await page.close();
 });
+
+test('the highlight lies over an image in a fixed header after the page scrolls', async () => {
+  const page = await openPage();
+  await page.evaluate((html) => {
+    document.body.insertAdjacentHTML('beforeend', html);
+  }, `<header style="position: fixed; top: 0; left: 0; right: 0;"><img id="logo" data-veedit="${veedit}" width="200" height="50" src="${imageSource}" alt=""></header>
+    <div style="height: 3000px;"></div>`);
+  await page.evaluate(async () => {
+    const {initializeImageHandling} = await import('@typo3/visual-editor/Frontend/initialize-image-handling');
+    initializeImageHandling();
+  });
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.hover('#logo');
+
+  const rects = await page.evaluate(() => [document.getElementById('logo'), document.querySelector('ve-image-highlight')]
+    .map(element => JSON.stringify(element.getBoundingClientRect())));
+  assert.equal(rects[1], rects[0]);
+  await page.close();
+});

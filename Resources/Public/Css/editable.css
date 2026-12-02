@@ -163,7 +163,8 @@ img[data-veedit][data-ve-active] {
  */
 ve-image-highlight {
   display: block;
-  position: absolute;
+  /* fixed, and not absolute: then it also follows an image in a fixed header while the page scrolls */
+  position: fixed;
   position-anchor: --ve-image;
   top: anchor(top);
   right: anchor(right);
