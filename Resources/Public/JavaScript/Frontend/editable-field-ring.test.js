@@ -42,6 +42,7 @@ const pageHtml = `<!doctype html>
   <div style="height: 73.1px;"></div>
   <div style="margin: 0 47.1px;">
     <h2 style="margin: 0 0 20px;"><ve-editable-text id="text" name="header" table="tt_content" uid="1" class="ve-block" value="Header">Header</ve-editable-text></h2>
+    <p><ve-editable-text id="invalid" name="bodytext" table="tt_content" uid="1" field="bodytext" value="" validation='{"required": true}'></ve-editable-text></p>
     <ve-editable-rich-text id="richText" style="display: block;"><div class="ck-content" contenteditable="true" style="padding: 4px;"><p style="margin: 0;">Text</p></div></ve-editable-rich-text>
   </div>
 </body>
@@ -238,3 +239,18 @@ for (const [id, selector] of [['text', '#text'], ['richText', '#richText .ck-con
     await page.close();
   });
 }
+
+test('the hover ring of an invalid ve-editable-text keeps the color of the error', async () => {
+  const page = await openPage();
+
+  await page.hover('#invalid');
+  const outlineColor = await page.evaluate(async () => {
+    const element = document.getElementById('invalid');
+    await element.updateComplete;
+    await Promise.all(element.shadowRoot.getAnimations().map(animation => animation.finished));
+    return getComputedStyle(element.shadowRoot.querySelector('.slot')).outlineColor;
+  });
+
+  assert.equal(outlineColor, 'rgb(164, 0, 0)');
+  await page.close();
+});

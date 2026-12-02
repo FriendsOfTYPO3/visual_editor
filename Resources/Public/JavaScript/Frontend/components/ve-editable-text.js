@@ -637,7 +637,8 @@ export class VeEditableText extends LitElement {
     }
 
     /* the ring and the hatch are defined in editable.css (custom properties inherit into this shadow DOM) */
-    .slot:hover:not(:focus):not(.highlighted) {
+    /* an invalid field keeps the red outline of the error */
+    .slot:hover:not(:focus):not(.highlighted):not(.invalid) {
       background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent);
       outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
       --ve-field-ring: 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
