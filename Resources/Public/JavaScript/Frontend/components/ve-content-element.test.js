@@ -443,3 +443,219 @@ test('ve-content-element casts no shadow of its action bar over the content elem
   assert.deepEqual(colors, colors.map(() => 'rgb(255, 255, 255)'));
   await page.close();
 });
+
+// two children, because ve-content-element replaces a single child with itself
+const hiddenElement = `
+  <button id="before">before</button>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px;">
+    <p id="text" contenteditable="true">Text</p>
+    <p>More text</p>
+  </ve-content-element>
+  <div id="outside" style="height: 200px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{opacity: string, backgroundImage: string, backdropFilter: string, badge: string}>}
+ */
+async function getHiddenOverlay(page) {
+  return page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    // a transition only starts when the browser calculates the styles
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
+    // a transition that turns back is cancelled and replaced by a new one
+    for (let animations = element.shadowRoot.getAnimations(); animations.length; animations = element.shadowRoot.getAnimations()) {
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
+    const overlay = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
+    return {
+      opacity: overlay.opacity,
+      backgroundImage: overlay.backgroundImage.split('(')[0],
+      backdropFilter: overlay.backdropFilter,
+      badge: getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity,
+    };
+  });
+}
+
+test('ve-content-element shows the stripes over a hidden content element', async () => {
+  const page = await openPage(hiddenElement);
+
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '1', backgroundImage: 'repeating-linear-gradient', backdropFilter: 'saturate(0)', badge: '1'});
+  await page.close();
+});
+
+test('ve-content-element removes the stripes of a hidden content element under the mouse, so its text is easy to read', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.hover('#text');
+
+  // the badge still shows that the content element is hidden
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '0', backgroundImage: 'repeating-linear-gradient', backdropFilter: 'saturate(0)', badge: '1'});
+  await page.close();
+});
+
+test('ve-content-element removes the stripes of a hidden content element while a text field in it has the focus', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.click('#text');
+  await leaveWithMouse(page);
+
+  assert.equal((await getHiddenOverlay(page)).opacity, '0');
+  await page.close();
+});
+
+test('ve-content-element shows the stripes of a hidden content element again when the mouse leaves', async () => {
+  const page = await openPage(hiddenElement);
+
+  await page.hover('#text');
+  await leaveWithMouse(page);
+
+  assert.equal((await getHiddenOverlay(page)).opacity, '1');
+  await page.close();
+});
+
+test('a site changes the overlay of a hidden content element with custom properties', async () => {
+  // like a site with black and white images, where a light tint is enough and a gray filter changes nothing
+  const page = await openPage(`<style>:root {--ve-hidden-background: linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)); --ve-hidden-filter: blur(1px);}</style>${hiddenElement}`);
+
+  assert.deepEqual(await getHiddenOverlay(page), {opacity: '1', backgroundImage: 'linear-gradient', backdropFilter: 'blur(1px)', badge: '1'});
+  await page.close();
+});
+
+// the frame hugs the field, so it is smaller than the content element
+const hiddenElementWithField = `
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px; padding: 30px 0;">
+    <ve-editable-text id="text" style="display: block; width: 300px;">Text of the content element</ve-editable-text>
+    <p style="margin: 20px 0 0;">Not editable</p>
+  </ve-content-element>`;
+
+test('ve-content-element puts the stripes and the badge of a hidden content element on the area of its frame', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  // the stripes cover the area, the badge is in its top right corner
+  const overlay = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const stripes = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before');
+    const badge = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after');
+    const badgeRight = parseFloat(badge.left) + parseFloat(badge.width) + 8;
+    return {
+      area: [stripes.top, stripes.left, stripes.width, stripes.height].map(value => parseFloat(value).toFixed(2)),
+      badge: [parseFloat(badge.top) - 8, badgeRight].map(value => value.toFixed(2)),
+    };
+  });
+  await page.hover('#text');
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const host = element.getBoundingClientRect();
+    const rect = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    return {
+      area: [rect.top - host.top, rect.left - host.left, rect.width, rect.height].map(value => value.toFixed(2)),
+      badge: [rect.top - host.top, rect.right - host.left].map(value => value.toFixed(2)),
+    };
+  });
+
+  assert.deepEqual(overlay, frame);
+  await page.close();
+});
+
+test('ve-content-element gives the stripes of a hidden content element the corners of its frame', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  const stripes = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').borderRadius;
+  });
+  await page.hover('#text');
+  const frame = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.frame')).borderRadius;
+  });
+
+  assert.equal(stripes, frame);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{x: number, y: number, opacity: string}>} the center of the badge on the page and its opacity
+ */
+async function getBadge(page) {
+  return page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    // a transition only starts when the browser calculates the styles
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after').opacity;
+    getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::before').opacity;
+    // a transition that turns back is cancelled and replaced by a new one
+    for (let animations = element.shadowRoot.getAnimations(); animations.length; animations = element.shadowRoot.getAnimations()) {
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
+    const host = element.getBoundingClientRect();
+    const badge = getComputedStyle(element.shadowRoot.querySelector('.border.hidden'), '::after');
+    return {
+      x: host.left + parseFloat(badge.left) + parseFloat(badge.width) / 2,
+      y: host.top + parseFloat(badge.top) + parseFloat(badge.height) / 2,
+      opacity: badge.opacity,
+    };
+  });
+}
+
+test('ve-content-element hides the badge of a hidden content element when the mouse comes near it', async () => {
+  const page = await openPage(hiddenElementWithField);
+  const badge = await getBadge(page);
+
+  // left of the badge, not on it
+  await page.mouse.move(badge.x - 30, badge.y);
+
+  assert.equal((await getBadge(page)).opacity, '0');
+  await page.close();
+});
+
+test('ve-content-element shows the badge of a hidden content element when the mouse is far from it', async () => {
+  const page = await openPage(hiddenElementWithField);
+  const badge = await getBadge(page);
+
+  await page.mouse.move(badge.x - 30, badge.y);
+  await page.mouse.move(badge.x - 200, badge.y + 60);
+
+  assert.equal((await getBadge(page)).opacity, '1');
+  await page.close();
+});
+
+test('ve-content-element shows the badge of a hidden content element again when the page scrolls it away from the mouse', async () => {
+  const page = await openPage(`${hiddenElementWithField}<div style="height: 2000px;"></div>`);
+  const badge = await getBadge(page);
+
+  await page.mouse.move(badge.x - 30, badge.y);
+  await page.mouse.wheel(0, 400);
+  await page.waitForFunction(() => window.scrollY === 400);
+
+  assert.equal((await getBadge(page)).opacity, '1');
+  await page.close();
+});
+
+test('ve-content-element puts the frame and the stripes of a hidden content element also over its parts without fields', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  // on the website, the full element is not shown, also the paragraph that is not editable
+  await page.hover('#text');
+  const covers = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const host = element.getBoundingClientRect();
+    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const field = document.getElementById('text').getBoundingClientRect();
+    return {
+      host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
+      field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+    };
+  });
+
+  assert.deepEqual(covers, {host: true, field: true});
+  await page.close();
+});
