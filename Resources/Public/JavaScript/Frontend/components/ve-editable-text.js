@@ -627,7 +627,7 @@ export class VeEditableText extends LitElement {
       outline: 2px solid transparent;
       outline-offset: 0;
       /* white halo outside the ring keeps it visible on dark and colored pages, changed bar on the left */
-      box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000);
+      box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000), var(--ve-field-ring, 0 0 #0000);
 
       transition: outline-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 
@@ -639,10 +639,9 @@ export class VeEditableText extends LitElement {
     /* the ring and the hatch are defined in editable.css (custom properties inherit into this shadow DOM) */
     .slot:hover:not(:focus):not(.highlighted) {
       background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent);
-      background-image: var(--ve-ring-images);
-      background-size: var(--ve-ring-sizes);
-      background-position: var(--ve-ring-positions);
-      background-repeat: var(--ve-ring-repeats);
+      outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
+      outline-offset: calc(-1 * var(--ve-ring-width));
+      --ve-field-ring: var(--ve-ring-light);
     }
 
     .slot:focus,
@@ -660,13 +659,6 @@ export class VeEditableText extends LitElement {
       background-image: var(--ve-empty-hatch);
     }
 
-
-    .slot.empty:hover:not(:focus):not(.highlighted) {
-      background-image: var(--ve-ring-images), var(--ve-empty-hatch);
-      background-size: var(--ve-ring-sizes), auto;
-      background-position: var(--ve-ring-positions), 0 0;
-      background-repeat: var(--ve-ring-repeats), repeat;
-    }
 
     .slot.empty:focus,
     .slot.empty.highlighted {

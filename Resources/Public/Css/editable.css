@@ -1,18 +1,13 @@
 /**
  * Shared by all editable fields (also read inside the shadow DOM of <ve-editable-text>).
  *
- * The hover ring is a dashed line of accent and light dashes: one of the two always stands out from the
- * page behind it, light or dark. It is painted as four background strips inside the padding of the field.
- * "in srgb": Firefox renders hard color stops wrong for colors given as color(srgb ...) without it.
+ * The hover ring is a dashed line of accent dashes on a light line: one of the two always stands out from the
+ * page behind it, light or dark. It is a dashed outline on an inset shadow, inside the padding of the field:
+ * both follow the round corners, and the browser gives each edge of an outline the same width.
  */
 :root {
   --ve-ring-width: 2px;
-  --ve-ring-dash-horizontal: repeating-linear-gradient(in srgb 90deg, var(--ve-accent, #5432fe) 0 3px, color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent) 3px 6px);
-  --ve-ring-dash-vertical: repeating-linear-gradient(in srgb 180deg, var(--ve-accent, #5432fe) 0 3px, color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent) 3px 6px);
-  --ve-ring-images: var(--ve-ring-dash-horizontal), var(--ve-ring-dash-horizontal), var(--ve-ring-dash-vertical), var(--ve-ring-dash-vertical);
-  --ve-ring-sizes: 100% var(--ve-ring-width), 100% var(--ve-ring-width), var(--ve-ring-width) 100%, var(--ve-ring-width) 100%;
-  --ve-ring-positions: top left, bottom left, top left, top right;
-  --ve-ring-repeats: no-repeat, no-repeat, no-repeat, no-repeat;
+  --ve-ring-light: inset 0 0 0 var(--ve-ring-width) color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
 
   /* light and accent stripes: one of them always shows on the page behind */
   --ve-empty-hatch: repeating-linear-gradient(
@@ -44,16 +39,15 @@ ve-editable-rich-text .ck-content.ck-content.ck-content {
   outline: 2px solid transparent !important;
   outline-offset: 0 !important;
   /* white halo outside the ring keeps it visible on dark and colored pages, changed bar on the left */
-  box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000) !important;
+  box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000), var(--ve-field-ring, 0 0 #0000) !important;
   transition: outline-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 ve-editable-rich-text:not([highlighted]) .ck-content.ck-content.ck-content:hover:not(:focus) {
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent) !important;
-  background-image: var(--ve-ring-images) !important;
-  background-size: var(--ve-ring-sizes) !important;
-  background-position: var(--ve-ring-positions) !important;
-  background-repeat: var(--ve-ring-repeats) !important;
+  outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe) !important;
+  outline-offset: calc(-1 * var(--ve-ring-width)) !important;
+  --ve-field-ring: var(--ve-ring-light);
 }
 
 ve-editable-rich-text .ck-content.ck-content.ck-content:focus,
@@ -69,13 +63,6 @@ ve-editable-rich-text[empty] .ck-content.ck-content.ck-content {
   outline-color: color-mix(in srgb, var(--ve-accent, #5432fe) 60%, var(--ve-halo, #fff)) !important;
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 6%, transparent) !important;
   background-image: var(--ve-empty-hatch) !important;
-}
-
-ve-editable-rich-text[empty]:not([highlighted]) .ck-content.ck-content.ck-content:hover:not(:focus) {
-  background-image: var(--ve-ring-images), var(--ve-empty-hatch) !important;
-  background-size: var(--ve-ring-sizes), auto !important;
-  background-position: var(--ve-ring-positions), 0 0 !important;
-  background-repeat: var(--ve-ring-repeats), repeat !important;
 }
 
 ve-editable-rich-text[empty] .ck-content.ck-content.ck-content:focus,
@@ -192,10 +179,10 @@ img[data-veedit] {
   );
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 20%, transparent);
   background-image: var(--ve-image-hatch);
-  /* the ring: accent dashes on a light line, as on a text field. An outline and a shadow follow the round corners, background strips do not */
+  /* the ring of a text field */
   outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
   outline-offset: calc(-1 * var(--ve-ring-width));
-  box-shadow: inset 0 0 0 var(--ve-ring-width) color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
+  box-shadow: var(--ve-ring-light);
 }
 
 *:has(> img[data-veedit]:hover:not(:focus-visible))::before {
