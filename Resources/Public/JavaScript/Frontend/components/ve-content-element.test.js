@@ -638,3 +638,24 @@ test('ve-content-element shows the badge of a hidden content element again when 
   assert.equal((await getBadge(page)).opacity, '1');
   await page.close();
 });
+
+test('ve-content-element puts the frame and the stripes of a hidden content element also over its parts without fields', async () => {
+  const page = await openPage(hiddenElementWithField);
+
+  // on the website, the full element is not shown, also the paragraph that is not editable
+  await page.hover('#text');
+  const covers = await page.evaluate(async () => {
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const host = element.getBoundingClientRect();
+    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+    const field = document.getElementById('text').getBoundingClientRect();
+    return {
+      host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
+      field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+    };
+  });
+
+  assert.deepEqual(covers, {host: true, field: true});
+  await page.close();
+});

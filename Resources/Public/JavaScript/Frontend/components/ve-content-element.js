@@ -224,7 +224,7 @@ export class VeContentElement extends LitElement {
    * The hover frame, the action bar and the stripes of a hidden element are positioned through custom properties on this element.
    * The frame hugs the cut-outs of the spotlight: the bounding box of the fields of this
    * element (not of nested content elements), plus the cut-out padding.
-   * Without fields it is the whole element.
+   * Without fields it is the whole element. The frame of a hidden element also covers the whole element.
    */
   #updateFrame() {
     const rect = this.#computeFrameRect();
@@ -256,8 +256,13 @@ export class VeContentElement extends LitElement {
       return null;
     }
 
-    // on pixels of the screen, so the frame, the action bar and their cut-outs in the spotlight do not end in the middle of a pixel
     const hostRect = this.getBoundingClientRect();
+    // the website does not show any part of a hidden element, also not the parts without fields
+    if (this.isHidden) {
+      rects.push(new DOMRect(hostRect.left + CUTOUT_PADDING_INLINE, hostRect.top + CUTOUT_PADDING_BLOCK, hostRect.width - 2 * CUTOUT_PADDING_INLINE, hostRect.height - 2 * CUTOUT_PADDING_BLOCK));
+    }
+
+    // on pixels of the screen, so the frame, the action bar and their cut-outs in the spotlight do not end in the middle of a pixel
     const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)) - CUTOUT_PADDING_INLINE);
     const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)) - CUTOUT_PADDING_BLOCK);
     const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)) + CUTOUT_PADDING_INLINE);
