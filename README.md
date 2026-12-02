@@ -396,8 +396,8 @@ background:
 ```
 
 The overlay of a hidden content element goes away while the mouse pointer is on the element or while a field in it has
-the focus, so the editor can read the content. The badge with the crossed-out eye stays. On a site with black and white
-images, for example, a light tint can be better than the gray stripes:
+the focus, so the editor can read the content. The badge with the crossed-out eye goes away when the mouse pointer comes
+near it. On a site with black and white images, for example, a light tint can be better than the gray stripes:
 
 ```css
 :root {
