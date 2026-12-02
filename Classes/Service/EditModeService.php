@@ -18,7 +18,6 @@ use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 use TYPO3\CMS\Core\Site\Entity\SiteLanguage;
 use TYPO3\CMS\Frontend\Page\PageInformation;
-use TYPO3\CMS\VisualEditor\BackwardsCompatibility\AssetCspOption;
 
 use function method_exists;
 
@@ -33,7 +32,6 @@ final readonly class EditModeService
         private LocalizationService $localizationService,
         private FormProtectionFactory $formProtectionFactory,
         private Typo3Version $typo3Version,
-        private AssetCspOption $assetCspOption,
         private AllowedOriginService $allowedOriginService,
         private UrlGenerationService $urlGenerationService,
     ) {
@@ -114,7 +112,8 @@ if (window.parent === window && window.veInfo) {
                 [
                     'type' => 'text/javascript',
                 ],
-                $this->assetCspOption->get(),
+                // TYPO3 v14 renamed the asset option "useNonce" to "csp" and deprecated "useNonce"
+                $this->typo3Version->getMajorVersion() >= 14 ? ['csp' => true] : ['useNonce' => true],
             );
         }
     }
