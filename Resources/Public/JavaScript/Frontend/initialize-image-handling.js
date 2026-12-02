@@ -1,6 +1,9 @@
 import {sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
 import {lll} from '@typo3/core/lit-helper.js';
 
+// the public custom properties that the highlight uses, see editable.css
+const HIGHLIGHT_PROPERTIES = ['--ve-accent', '--ve-halo', '--ve-ring-width'];
+
 /**
  * Returns the one highlight of the page, see ve-image-highlight in editable.css.
  *
@@ -34,8 +37,13 @@ function activateImage(image) {
   if (highlight.nextElementSibling) {
     document.body.append(highlight);
   }
+  const style = getComputedStyle(image);
   // CSS cannot give the corners of the image to another element
-  highlight.style.setProperty('--ve-image-radius', getComputedStyle(image).borderRadius);
+  highlight.style.setProperty('--_ve-image-radius', style.borderRadius);
+  // the highlight is at the end of the body, so it takes the look of the part of the page with the image
+  for (const property of HIGHLIGHT_PROPERTIES) {
+    highlight.style.setProperty(property, style.getPropertyValue(property));
+  }
 }
 
 export function initializeImageHandling() {

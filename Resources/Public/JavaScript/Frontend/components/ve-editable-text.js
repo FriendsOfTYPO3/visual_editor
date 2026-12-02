@@ -627,7 +627,7 @@ export class VeEditableText extends LitElement {
       outline: 2px solid transparent;
       outline-offset: 0;
       /* white halo outside the ring keeps it visible on dark and colored pages, changed bar on the left */
-      box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000), var(--ve-field-ring, 0 0 #0000);
+      box-shadow: var(--_ve-field-halo, 0 0 #0000), var(--_ve-field-bar, 0 0 #0000), var(--_ve-field-ring, 0 0 #0000);
 
       transition: outline-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 
@@ -639,24 +639,24 @@ export class VeEditableText extends LitElement {
     /* the ring and the hatch are defined in editable.css (custom properties inherit into this shadow DOM) */
     /* an invalid field keeps the red outline of the error */
     .slot:hover:not(:focus):not(.highlighted):not(.invalid) {
-      background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent);
-      outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
-      --ve-field-ring: 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
+      background-color: color-mix(in srgb, var(--ve-accent) 8%, transparent);
+      outline: var(--ve-ring-width) dashed var(--ve-accent);
+      --_ve-field-ring: 0 0 0 var(--ve-ring-width) var(--_ve-ring-light);
     }
 
     .slot:focus,
     .slot.highlighted {
-      outline-color: var(--ve-accent, #5432fe);
-      background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 12%, transparent);
-      --ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo, #fff) 55%, transparent);
+      outline-color: var(--ve-accent);
+      background-color: color-mix(in srgb, var(--ve-accent) 12%, transparent);
+      --_ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo) 55%, transparent);
     }
 
     .slot.empty {
       outline-style: dotted;
       outline-width: 1px;
-      outline-color: color-mix(in srgb, var(--ve-accent, #5432fe) 60%, var(--ve-halo, #fff));
-      background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 4%, transparent);
-      background-image: var(--ve-empty-hatch);
+      outline-color: color-mix(in srgb, var(--ve-accent) 60%, var(--ve-halo));
+      background-color: color-mix(in srgb, var(--ve-accent) 4%, transparent);
+      background-image: var(--_ve-empty-hatch);
     }
 
 
@@ -664,8 +664,8 @@ export class VeEditableText extends LitElement {
     .slot.empty.highlighted {
       outline-style: solid;
       outline-width: 2px;
-      outline-color: var(--ve-accent, #5432fe);
-      --ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo, #fff) 55%, transparent);
+      outline-color: var(--ve-accent);
+      --_ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo) 55%, transparent);
     }
 
     .slot.editing {
@@ -677,8 +677,8 @@ export class VeEditableText extends LitElement {
     }
 
     .slot.changed {
-      background-color: color-mix(in srgb, var(--ve-success, #3b9e3b) var(--ve-changed-strength, 10%), transparent);
-      --ve-field-bar: inset 3px 0 0 var(--ve-success, #3b9e3b);
+      background-color: color-mix(in srgb, var(--ve-success) var(--ve-changed-strength), transparent);
+      --_ve-field-bar: inset 3px 0 0 var(--ve-success);
       position: relative;
     }
 
@@ -689,7 +689,7 @@ export class VeEditableText extends LitElement {
       inset: 0;
       border-radius: inherit;
       pointer-events: none;
-      background-color: color-mix(in srgb, var(--ve-success, #3b9e3b) var(--ve-changed-dark-strength, 15%), transparent);
+      background-color: color-mix(in srgb, var(--ve-success) var(--ve-changed-dark-strength), transparent);
       mix-blend-mode: screen;
     }
 

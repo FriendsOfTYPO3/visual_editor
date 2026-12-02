@@ -1,20 +1,49 @@
 /**
- * Shared by all editable fields (also read inside the shadow DOM of <ve-editable-text>).
+ * The look of the edit cues. The `--ve-*` custom properties below are the public API: a site changes them with its
+ * own CSS, see "Change the look of the edit cues" in the README. Custom properties that start with `--_ve-` are
+ * internal and can change in every version.
+ *
+ * The layers give the order, from low to high: the defaults here, then the colors of the backend theme
+ * (initialize-theme-sync.js). A rule of the site that is not in a layer wins over both layers, also when it comes
+ * first in the page and also with `:root` as selector.
+ */
+@layer visual-editor.defaults, visual-editor.backend-theme;
+
+@layer visual-editor.defaults {
+  :root {
+    --ve-accent: #5432fe;
+    --ve-halo: #fff;
+    --ve-success: #3b9e3b;
+    --ve-button-bg: #f7f7f8;
+    --ve-button-color: #181718;
+    --ve-button-hover-bg: #e5e4e7;
+    --ve-button-radius: 3px;
+    --ve-ring-width: 2px;
+    --ve-changed-strength: 10%;
+    --ve-changed-dark-strength: 20%;
+  }
+}
+
+/**
+ * Values derived from the public custom properties. They are set on each element that uses them, and not on :root,
+ * so a site can also change the public custom properties for a part of the page only.
  *
  * The hover ring is a dashed line of accent dashes on a light line: one of the two always stands out from the
  * page behind it, light or dark. It is a dashed outline on a shadow of the same width, at the position of the
  * focus ring: both follow the round corners, and the browser gives each edge of an outline the same width.
  */
-:root {
-  --ve-ring-width: 2px;
-  --ve-ring-light: color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
+ve-content-element,
+ve-editable-text,
+ve-editable-rich-text,
+ve-image-highlight {
+  --_ve-ring-light: color-mix(in srgb, var(--ve-halo) 70%, transparent);
 
   /* light and accent stripes: one of them always shows on the page behind */
-  --ve-empty-hatch: repeating-linear-gradient(
+  --_ve-empty-hatch: repeating-linear-gradient(
     in srgb 135deg,
-    color-mix(in srgb, var(--ve-halo, #fff) 18%, transparent) 0 2px,
+    color-mix(in srgb, var(--ve-halo) 18%, transparent) 0 2px,
     transparent 2px 6px,
-    color-mix(in srgb, var(--ve-accent, #5432fe) 22%, transparent) 6px 8px,
+    color-mix(in srgb, var(--ve-accent) 22%, transparent) 6px 8px,
     transparent 8px 12px
   );
 }
@@ -39,42 +68,42 @@ ve-editable-rich-text .ck-content.ck-content.ck-content {
   outline: 2px solid transparent !important;
   outline-offset: 0 !important;
   /* white halo outside the ring keeps it visible on dark and colored pages, changed bar on the left */
-  box-shadow: var(--ve-field-halo, 0 0 #0000), var(--ve-field-bar, 0 0 #0000), var(--ve-field-ring, 0 0 #0000) !important;
+  box-shadow: var(--_ve-field-halo, 0 0 #0000), var(--_ve-field-bar, 0 0 #0000), var(--_ve-field-ring, 0 0 #0000) !important;
   transition: outline-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 ve-editable-rich-text:not([highlighted]) .ck-content.ck-content.ck-content:hover:not(:focus) {
-  background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 8%, transparent) !important;
-  outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe) !important;
-  --ve-field-ring: 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
+  background-color: color-mix(in srgb, var(--ve-accent) 8%, transparent) !important;
+  outline: var(--ve-ring-width) dashed var(--ve-accent) !important;
+  --_ve-field-ring: 0 0 0 var(--ve-ring-width) var(--_ve-ring-light);
 }
 
 ve-editable-rich-text .ck-content.ck-content.ck-content:focus,
 ve-editable-rich-text[highlighted] .ck-content.ck-content.ck-content {
-  outline-color: var(--ve-accent, #5432fe) !important;
-  background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 12%, transparent) !important;
-  --ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo, #fff) 55%, transparent);
+  outline-color: var(--ve-accent) !important;
+  background-color: color-mix(in srgb, var(--ve-accent) 12%, transparent) !important;
+  --_ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo) 55%, transparent);
 }
 
 ve-editable-rich-text[empty] .ck-content.ck-content.ck-content {
   outline-style: dotted !important;
   outline-width: 1px !important;
-  outline-color: color-mix(in srgb, var(--ve-accent, #5432fe) 60%, var(--ve-halo, #fff)) !important;
-  background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 6%, transparent) !important;
-  background-image: var(--ve-empty-hatch) !important;
+  outline-color: color-mix(in srgb, var(--ve-accent) 60%, var(--ve-halo)) !important;
+  background-color: color-mix(in srgb, var(--ve-accent) 6%, transparent) !important;
+  background-image: var(--_ve-empty-hatch) !important;
 }
 
 ve-editable-rich-text[empty] .ck-content.ck-content.ck-content:focus,
 ve-editable-rich-text[empty][highlighted] .ck-content.ck-content.ck-content {
   outline-style: solid !important;
   outline-width: 2px !important;
-  outline-color: var(--ve-accent, #5432fe) !important;
-  --ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo, #fff) 55%, transparent);
+  outline-color: var(--ve-accent) !important;
+  --_ve-field-halo: 0 0 0 3px color-mix(in srgb, var(--ve-halo) 55%, transparent);
 }
 
 ve-editable-rich-text[changed] .ck-content.ck-content.ck-content {
-  background-color: color-mix(in srgb, var(--ve-success, #3b9e3b) var(--ve-changed-strength, 10%), transparent) !important;
-  --ve-field-bar: inset 3px 0 0 var(--ve-success, #3b9e3b);
+  background-color: color-mix(in srgb, var(--ve-success) var(--ve-changed-strength), transparent) !important;
+  --_ve-field-bar: inset 3px 0 0 var(--ve-success);
   position: relative !important;
 }
 
@@ -85,7 +114,7 @@ ve-editable-rich-text[changed] .ck-content.ck-content.ck-content::after {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background-color: color-mix(in srgb, var(--ve-success, #3b9e3b) var(--ve-changed-dark-strength, 25%), transparent);
+  background-color: color-mix(in srgb, var(--ve-success) var(--ve-changed-dark-strength), transparent);
   mix-blend-mode: screen;
 }
 
@@ -98,7 +127,7 @@ ve-editable-rich-text .ck-editor__top {
   bottom: calc(100% + 1px); /* position it over the element */
   left: -4px; /* as wide as the highlighted field, which is cut out with 8px */
   right: -4px;
-  --ve-cutout-padding-inline: 4px; /* so its cut-out ends where the cut-out of the field ends */
+  --_ve-cutout-padding-inline: 4px; /* so its cut-out ends where the cut-out of the field ends */
 
   z-index: 20000;
 
@@ -147,7 +176,7 @@ img[data-veedit] {
 
   /* a click also focuses the image, and the edit sidebar gives the focus back when it closes: only show the keyboard focus */
   &:focus-visible {
-    outline-color: var(--ve-accent, #5432fe);
+    outline-color: var(--ve-accent);
   }
 }
 
@@ -171,7 +200,7 @@ ve-image-highlight {
   bottom: anchor(bottom);
   left: anchor(left);
   /* the corners of the image, initialize-image-handling.js copies them */
-  border-radius: var(--ve-image-radius, 0);
+  border-radius: var(--_ve-image-radius, 0);
   pointer-events: none;
   /* over the page, below the frame of a content element */
   z-index: 10098;
@@ -186,17 +215,17 @@ ve-image-highlight::before {
   opacity: 0;
   transition: opacity 0.2s ease;
   /* a photo is busy, so the hatch is wider and fainter than on a text field, the tint does the work */
-  --ve-image-hatch: repeating-linear-gradient(
+  --_ve-image-hatch: repeating-linear-gradient(
     in srgb 135deg,
-    color-mix(in srgb, var(--ve-halo, #fff) 30%, transparent) 0 1px,
+    color-mix(in srgb, var(--ve-halo) 30%, transparent) 0 1px,
     transparent 1px 12px
   );
-  background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 20%, transparent);
-  background-image: var(--ve-image-hatch);
+  background-color: color-mix(in srgb, var(--ve-accent) 20%, transparent);
+  background-image: var(--_ve-image-hatch);
   /* the ring of a text field */
-  outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
+  outline: var(--ve-ring-width) dashed var(--ve-accent);
   outline-offset: calc(-1 * var(--ve-ring-width));
-  box-shadow: inset 0 0 0 var(--ve-ring-width) var(--ve-ring-light);
+  box-shadow: inset 0 0 0 var(--ve-ring-width) var(--_ve-ring-light);
 }
 
 :root:has(img[data-veedit][data-ve-active]:hover:not(:focus-visible)) ve-image-highlight::before {
@@ -206,7 +235,7 @@ ve-image-highlight::before {
 /* focused: the tint and the hatch of a focused empty field, the outline of the image is the ring */
 :root:has(img[data-veedit][data-ve-active]:focus-visible) ve-image-highlight::before {
   opacity: 1;
-  background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 24%, transparent);
+  background-color: color-mix(in srgb, var(--ve-accent) 24%, transparent);
   outline: none;
   box-shadow: none;
 }

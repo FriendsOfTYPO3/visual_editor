@@ -10,6 +10,8 @@ import {chromium} from 'playwright';
  */
 
 const javaScriptRoot = fileURLToPath(new URL('../../', import.meta.url));
+// the defaults of the colors of the frame and the action bar
+const editableCss = await readFile(new URL('../../../Css/editable.css', import.meta.url), 'utf8');
 const nodeModulesRoot = fileURLToPath(new URL('../../../../../node_modules/', import.meta.url));
 
 const importMap = {
@@ -57,6 +59,7 @@ function pageHtml(body) {
 <head>
   <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__'};</script>
   <script type="importmap">${JSON.stringify(importMap)}</script>
+  <style>${editableCss}</style>
   <style>body {margin: 0;}</style>
 </head>
 <body>${body}</body>

@@ -2,8 +2,15 @@
  * Mirrors the colors of the TYPO3 backend theme into the frontend iframe as `--ve-*` custom properties,
  * so the visual cues follow the backend theme (accent color, light/dark mode).
  *
- * Without a reachable (same-origin) backend parent the components fall back to their built-in defaults.
+ * The values go into the layer `visual-editor.backend-theme` (see editable.css): they replace the defaults,
+ * and every rule of the site that is not in a layer replaces them.
+ * Without a reachable (same-origin) backend parent the defaults of editable.css stay.
  */
+
+const BACKEND_THEME_LAYER = 'visual-editor.backend-theme';
+
+// a constructed style sheet, because the Content Security Policy of a site can block a <style> element
+const backendThemeSheet = new CSSStyleSheet();
 
 const BACKEND_TOKENS = {
   '--ve-accent': '--typo3-state-primary-bg',
@@ -67,17 +74,32 @@ function resolveBackendButtonRadius(backendDocument) {
   }
 }
 
+/**
+ * @param {Record<string, string|null>} properties
+ */
+function writeBackendTheme(properties) {
+  const declarations = [];
+  for (const [property, value] of Object.entries(properties)) {
+    if (!value) {
+      continue;
+    }
+    declarations.push(`${property}: ${value};`);
+  }
+
+  // the first statement that names a layer gives its position, so this sheet repeats the order of editable.css
+  backendThemeSheet.replaceSync(`@layer visual-editor.defaults, ${BACKEND_THEME_LAYER}; @layer ${BACKEND_THEME_LAYER} { :root { ${declarations.join(' ')} } }`);
+  if (!document.adoptedStyleSheets.includes(backendThemeSheet)) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, backendThemeSheet];
+  }
+}
+
 function applyBackendTheme() {
   try {
     const backendDocument = window.parent.document;
     const properties = {...resolveBackendColors(backendDocument), '--ve-button-radius': resolveBackendButtonRadius(backendDocument)};
-    for (const [property, value] of Object.entries(properties)) {
-      if (value) {
-        document.documentElement.style.setProperty(property, value);
-      }
-    }
+    writeBackendTheme(properties);
   } catch {
-    // cross-origin or no backend parent: keep the defaults of the components
+    // cross-origin or no backend parent: keep the defaults of editable.css
   }
 }
 

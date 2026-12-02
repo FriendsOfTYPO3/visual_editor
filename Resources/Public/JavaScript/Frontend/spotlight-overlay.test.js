@@ -295,9 +295,9 @@ const paddedTargets = `
   <div style="height: 100px;"></div>
   <span class="target" id="padded" style="margin-left: 100px;">default padding</span>
   <div style="height: 100px;"></div>
-  <span class="target" id="exact" style="margin-left: 100px; --ve-cutout-padding-inline: 0; --ve-cutout-padding-block: 0;">no padding</span>
+  <span class="target" id="exact" style="margin-left: 100px; --_ve-cutout-padding-inline: 0; --_ve-cutout-padding-block: 0;">no padding</span>
   <div style="height: 100px;"></div>
-  <span class="target" id="parent" style="position: relative; margin-left: 100px; --ve-cutout-padding-inline: 0;">
+  <span class="target" id="parent" style="position: relative; margin-left: 100px; --_ve-cutout-padding-inline: 0;">
     <span id="floating" style="position: absolute; top: 60px; left: 0;">floating</span>
   </span>`;
 

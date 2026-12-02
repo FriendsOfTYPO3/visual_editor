@@ -200,10 +200,10 @@ export class VeContentElement extends LitElement {
   #updateFrame() {
     const rect = this.#computeFrameRect();
     const properties = {
-      '--ve-frame-top': rect ? `${rect.top}px` : null,
-      '--ve-frame-left': rect ? `${rect.left}px` : null,
-      '--ve-frame-width': rect ? `${rect.width}px` : null,
-      '--ve-frame-height': rect ? `${rect.height}px` : null,
+      '--_ve-frame-top': rect ? `${rect.top}px` : null,
+      '--_ve-frame-left': rect ? `${rect.left}px` : null,
+      '--_ve-frame-width': rect ? `${rect.width}px` : null,
+      '--_ve-frame-height': rect ? `${rect.height}px` : null,
     };
     for (const [name, value] of Object.entries(properties)) {
       if (value === null) {
@@ -486,10 +486,10 @@ export class VeContentElement extends LitElement {
     /* The frame hugs the spotlight cut-outs of the fields (see #updateFrame), the whole element otherwise. */
     .frame {
       position: absolute;
-      top: var(--ve-frame-top, 0px);
-      left: var(--ve-frame-left, 0px);
-      width: var(--ve-frame-width, 100%);
-      height: var(--ve-frame-height, 100%);
+      top: var(--_ve-frame-top, 0px);
+      left: var(--_ve-frame-left, 0px);
+      width: var(--_ve-frame-width, 100%);
+      height: var(--_ve-frame-height, 100%);
       /* over the page, for example over a header that lies over a hero image, and below the action bar that sits on it */
       z-index: 10099;
       pointer-events: none;
@@ -501,7 +501,7 @@ export class VeContentElement extends LitElement {
          A border and not a padding: at a scale such as 125 %, the browser rounds each edge of a padding in a different way,
          but it gives each edge of a border the same width. */
       border: 1px solid transparent;
-      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent, #5432fe) 0 3px, color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent) 3px 6px) border-box;
+      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
       mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
       mask-composite: exclude;
       border-radius: 0 5px 5px 5px; /* CUTOUT_RADIUS, the top left corner is where the action bar attaches */
@@ -515,20 +515,20 @@ export class VeContentElement extends LitElement {
       gap: 2px;
       position: absolute;
       /* sits on the top edge of the frame */
-      bottom: calc(100% - var(--ve-frame-top, 0px));
-      left: calc(var(--ve-frame-left, 0px) - 1px);
-      background: var(--ve-button-bg, #f7f7f8);
+      bottom: calc(100% - var(--_ve-frame-top, 0px));
+      left: calc(var(--_ve-frame-left, 0px) - 1px);
+      background: var(--ve-button-bg);
       backdrop-filter: blur(8px);
-      color: var(--ve-button-color, #181718);
+      color: var(--ve-button-color);
       border: 0;
       padding: 3px 4px;
       /* as round as the buttons of the backend, the bottom edge sits on the frame */
-      border-radius: var(--ve-button-radius, 3px) var(--ve-button-radius, 3px) 0 0;
+      border-radius: var(--ve-button-radius) var(--ve-button-radius) 0 0;
       /* the spotlight cuts the bar out exactly: any padding would show as a light border around it */
-      --ve-cutout-padding-block: 0;
-      --ve-cutout-padding-inline: 0;
-      --ve-cutout-radius: var(--ve-button-radius, 3px);
-      --ve-cutout-round: top;
+      --_ve-cutout-padding-block: 0;
+      --_ve-cutout-padding-inline: 0;
+      --_ve-cutout-radius: var(--ve-button-radius);
+      --_ve-cutout-round: top;
       z-index: 10100;
       font-size: 13px;
       line-height: 1.4;
@@ -556,7 +556,7 @@ export class VeContentElement extends LitElement {
       top: 100%;
       left: 0;
       right: 0;
-      height: max(0px, calc(-1 * var(--ve-frame-top, 0px)));
+      height: max(0px, calc(-1 * var(--_ve-frame-top, 0px)));
     }
 
     .action-bar[isActive="true"] {
@@ -591,10 +591,10 @@ export class VeContentElement extends LitElement {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--ve-button-color, #181718);
+      color: var(--ve-button-color);
       background: transparent;
       border: 1px solid transparent;
-      border-radius: max(2px, calc(var(--ve-button-radius, 3px) - 4px));
+      border-radius: max(2px, calc(var(--ve-button-radius) - 4px));
       padding: 0.2em 0.5em;
       text-decoration: none;
       cursor: pointer;
@@ -608,13 +608,13 @@ export class VeContentElement extends LitElement {
     }
 
     .button:hover {
-      background-color: var(--ve-button-hover-bg, #e5e4e7);
+      background-color: var(--ve-button-hover-bg);
     }
 
     .button:focus-visible {
-      border-color: var(--ve-button-color, #181718);
-      background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 28%, transparent);
-      outline: 2px solid var(--ve-accent, #5432fe);
+      border-color: var(--ve-button-color);
+      background-color: color-mix(in srgb, var(--ve-accent) 28%, transparent);
+      outline: 2px solid var(--ve-accent);
       outline-offset: 1px;
     }
   `;

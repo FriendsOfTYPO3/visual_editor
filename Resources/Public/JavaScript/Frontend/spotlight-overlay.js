@@ -34,11 +34,11 @@ const HOLE_PADDING_BLOCK = CUTOUT_PADDING_BLOCK; // top/bottom padding around hi
 const HOLE_PADDING_INLINE = CUTOUT_PADDING_INLINE; // left/right padding around highlighted element
 const HOLE_RADIUS = CUTOUT_RADIUS; // corner radius of the visible cut-out
 // A highlighted element can change its cut-out with these custom properties, for example the action bar
-// of a content element, which is cut out exactly. `--ve-cutout-round: top` rounds only the top corners.
-const CUTOUT_PADDING_BLOCK_PROPERTY = '--ve-cutout-padding-block';
-const CUTOUT_PADDING_INLINE_PROPERTY = '--ve-cutout-padding-inline';
-const CUTOUT_RADIUS_PROPERTY = '--ve-cutout-radius';
-const CUTOUT_ROUND_PROPERTY = '--ve-cutout-round';
+// of a content element, which is cut out exactly. `--_ve-cutout-round: top` rounds only the top corners.
+const CUTOUT_PADDING_BLOCK_PROPERTY = '--_ve-cutout-padding-block';
+const CUTOUT_PADDING_INLINE_PROPERTY = '--_ve-cutout-padding-inline';
+const CUTOUT_RADIUS_PROPERTY = '--_ve-cutout-radius';
+const CUTOUT_ROUND_PROPERTY = '--_ve-cutout-round';
 // registered, so the properties of an element are not inherited by the floating elements inside of it
 for (const name of [CUTOUT_PADDING_BLOCK_PROPERTY, CUTOUT_PADDING_INLINE_PROPERTY, CUTOUT_RADIUS_PROPERTY, CUTOUT_ROUND_PROPERTY]) {
   try {
