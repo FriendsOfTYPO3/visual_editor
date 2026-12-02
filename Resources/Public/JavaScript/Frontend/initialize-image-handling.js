@@ -13,6 +13,11 @@ export function initializeImageHandling() {
       return;
     }
 
+    // the highlight over the image is a pseudo element of the parent, and CSS cannot give it the corners of the image
+    const copyCornersToParent = () => image.parentElement?.style.setProperty('--ve-image-radius', getComputedStyle(image).borderRadius);
+    image.addEventListener('pointerenter', copyCornersToParent);
+    image.addEventListener('focus', copyCornersToParent);
+
     image.setAttribute('role', 'button');
     image.setAttribute('tabindex', '0');
     image.setAttribute('aria-label', lll('frontend.editImageButton'));

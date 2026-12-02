@@ -179,6 +179,8 @@ img[data-veedit] {
   right: anchor(right);
   bottom: anchor(bottom);
   left: anchor(left);
+  /* the corners of the image, initialize-image-handling.js copies them */
+  border-radius: var(--ve-image-radius, 0);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s ease;
@@ -189,10 +191,11 @@ img[data-veedit] {
     transparent 1px 12px
   );
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 20%, transparent);
-  background-image: var(--ve-ring-images), var(--ve-image-hatch);
-  background-size: var(--ve-ring-sizes), auto;
-  background-position: var(--ve-ring-positions), 0 0;
-  background-repeat: var(--ve-ring-repeats), repeat;
+  background-image: var(--ve-image-hatch);
+  /* the ring: accent dashes on a light line, as on a text field. An outline and a shadow follow the round corners, background strips do not */
+  outline: var(--ve-ring-width) dashed var(--ve-accent, #5432fe);
+  outline-offset: calc(-1 * var(--ve-ring-width));
+  box-shadow: inset 0 0 0 var(--ve-ring-width) color-mix(in srgb, var(--ve-halo, #fff) 70%, transparent);
 }
 
 *:has(> img[data-veedit]:hover:not(:focus-visible))::before {
@@ -203,10 +206,8 @@ img[data-veedit] {
 *:has(> img[data-veedit]:focus-visible)::before {
   opacity: 1;
   background-color: color-mix(in srgb, var(--ve-accent, #5432fe) 24%, transparent);
-  background-image: var(--ve-image-hatch);
-  background-size: auto;
-  background-position: 0 0;
-  background-repeat: repeat;
+  outline: none;
+  box-shadow: none;
 }
 
 *:has(> img[data-veedit])::after {

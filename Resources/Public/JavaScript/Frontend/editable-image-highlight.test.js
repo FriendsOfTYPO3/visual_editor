@@ -1,6 +1,7 @@
 import test, {after, before} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 
 /**
@@ -14,20 +15,41 @@ const imageSource = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="gray"/></svg>',
 );
 
-const pageHtml = `<!doctype html>
+const javaScriptRoot = fileURLToPath(new URL('../', import.meta.url));
+
+const importMap = {
+  imports: {
+    '@typo3/core/lit-helper.js': '/lit-helper.js',
+    '@typo3/visual-editor/': '/visual-editor/',
+  },
+};
+
+// the labels are not part of the test, so lll() returns the label key
+const litHelperSource = 'export const lll = (key) => key;';
+
+const veedit = JSON.stringify({editUrl: '/edit'}).replaceAll('"', '&quot;');
+
+/**
+ * @param {string} imageStyle
+ * @returns {string}
+ */
+function pageHtml(imageStyle) {
+  return `<!doctype html>
 <html lang="en">
 <head>
+  <script type="importmap">${JSON.stringify(importMap)}</script>
   <style>${editableCss}</style>
   <style>*, *::before, *::after {transition: none !important;}</style>
 </head>
 <body>
   <button id="before">before</button>
   <figure id="frame" style="position: relative; margin: 50px;">
-    <img id="image" data-veedit="1" role="button" tabindex="0" width="200" height="100" src="${imageSource}" alt="">
+    <img id="image" data-veedit="${veedit}" width="200" height="100" src="${imageSource}" alt="" style="${imageStyle}">
   </figure>
   <div id="empty" style="height: 200px;"></div>
 </body>
 </html>`;
+}
 
 let browser;
 
@@ -40,11 +62,47 @@ after(async () => {
 });
 
 /**
+ * @param {string} path
+ * @param {string} imageStyle
+ * @returns {Promise<{contentType: string, body: string}|null>}
+ */
+async function resolvePath(path, imageStyle) {
+  if (path === '/') {
+    return {contentType: 'text/html', body: pageHtml(imageStyle)};
+  }
+  if (path === '/lit-helper.js') {
+    return {contentType: 'text/javascript', body: litHelperSource};
+  }
+  if (!path.startsWith('/visual-editor/')) {
+    return null;
+  }
+  if (path.includes('..')) {
+    return null;
+  }
+
+  // modules of this extension are imported without file extension
+  const body = await readFile(javaScriptRoot + path.slice('/visual-editor/'.length) + '.js', 'utf8');
+  return {contentType: 'text/javascript', body};
+}
+
+/**
+ * @param {string} imageStyle
  * @returns {Promise<import('playwright').Page>}
  */
-async function openPage() {
+async function openPage(imageStyle = '') {
   const page = await browser.newPage({viewport: {width: 800, height: 600}});
-  await page.setContent(pageHtml);
+  await page.route('http://image.test/**', async (route) => {
+    const resource = await resolvePath(new URL(route.request().url()).pathname, imageStyle);
+    if (resource === null) {
+      return route.fulfill({status: 404});
+    }
+    return route.fulfill(resource);
+  });
+  await page.goto('http://image.test/');
+  await page.evaluate(async () => {
+    const {initializeImageHandling} = await import('@typo3/visual-editor/Frontend/initialize-image-handling');
+    initializeImageHandling();
+  });
   return page;
 }
 
@@ -97,5 +155,15 @@ test('an editable image shows the focus highlight when the keyboard moves the fo
   await page.keyboard.press('Tab');
 
   assert.deepEqual(await getHighlight(page), focusHighlight);
+  await page.close();
+});
+
+test('an editable image with round corners shows a highlight with the same corners', async () => {
+  const page = await openPage('border-radius: 50%;');
+
+  await page.hover('#image');
+
+  const corners = await page.evaluate(() => getComputedStyle(document.getElementById('frame'), '::before').borderRadius);
+  assert.equal(corners, '50%');
   await page.close();
 });
