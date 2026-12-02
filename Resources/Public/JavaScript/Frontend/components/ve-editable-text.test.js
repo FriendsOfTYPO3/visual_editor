@@ -1,6 +1,5 @@
 import test, {after, before} from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -40,9 +39,7 @@ const pageHtml = `<!doctype html>
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
 
-let server;
 let browser;
-let baseUrl;
 
 /**
  * @param {string} root
@@ -89,25 +86,11 @@ async function resolveRequest(url) {
 }
 
 before(async () => {
-  server = createServer(async (request, response) => {
-    const resource = await resolveRequest(request.url);
-    if (resource === null) {
-      response.writeHead(404);
-      response.end();
-      return;
-    }
-
-    response.writeHead(200, {'Content-Type': resource.type});
-    response.end(resource.body);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  baseUrl = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch();
 });
 
 after(async () => {
   await browser?.close();
-  await new Promise(resolve => server.close(resolve));
 });
 
 /**
@@ -131,7 +114,15 @@ async function openPage() {
   const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error));
-  await page.goto(baseUrl);
+  // the browser gets the files from the test, a server on a port fails at times when the machine is busy
+  await page.route('http://editable-text.test/**', async (route) => {
+    const resource = await resolveRequest(route.request().url());
+    if (resource === null) {
+      return route.fulfill({status: 404});
+    }
+    return route.fulfill({contentType: resource.type, body: resource.body});
+  });
+  await page.goto('http://editable-text.test/');
   return {page, pageErrors};
 }
 
