@@ -560,7 +560,7 @@ test('ve-editable-text stores line breaks of text with CSS text-transform', asyn
 
 test('ve-editable-text keeps non-breaking spaces of text with CSS text-transform', async () => {
   const {page, pageErrors} = await openPage();
-  await page.evaluate(html => document.body.innerHTML = html, `<div style="text-transform: uppercase">${editableText('nbsp', '10 km Weg', {})}</div>`);
+  await page.evaluate(html => document.body.innerHTML = html, `<div style="text-transform: uppercase">${editableText('nbsp', '10\u00a0km Weg', {})}</div>`);
   await defineEditableText(page);
   await getEditableTextStates(page);
 
@@ -573,7 +573,7 @@ test('ve-editable-text keeps non-breaking spaces of text with CSS text-transform
   await page.keyboard.type('e');
   await page.locator('#nbsp .slot').blur();
 
-  assert.deepEqual(await getStoredData(page), {tt_content: {1: {nbsp: '10 km Wege'}}});
+  assert.deepEqual(await getStoredData(page), {tt_content: {1: {nbsp: '10\u00a0km Wege'}}});
   assert.deepEqual(pageErrors, []);
   await page.close();
 });
@@ -629,6 +629,22 @@ test('ve-editable-text does not accept typed characters beyond the maximum lengt
 
   assert.deepEqual(await getStoredData(page), {tt_content: {1: {short: 'abcde'}}});
   assert.equal((await getSlotTextContents(page)).short, 'abcde');
+  assert.deepEqual(pageErrors, []);
+  await page.close();
+});
+
+test('ve-editable-text shows the CSS text-transform again after the focused element is moved in the DOM', async () => {
+  const {page, pageErrors} = await openPage();
+  await page.evaluate(html => document.body.innerHTML = html, `<div id="source" style="text-transform: uppercase">${editableText('moved', 'Straße', {})}</div><div id="target" style="text-transform: uppercase"></div>`);
+  await defineEditableText(page);
+  await getEditableTextStates(page);
+
+  await page.locator('#moved .slot').focus();
+  await page.evaluate(() => document.getElementById('target').append(document.querySelector('#source > p')));
+  await getEditableTextStates(page);
+
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('moved').shadowRoot.querySelector('.slot')).textTransform), 'uppercase');
+  assert.deepEqual(await getStoredData(page), {});
   assert.deepEqual(pageErrors, []);
   await page.close();
 });
