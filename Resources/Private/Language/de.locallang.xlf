@@ -124,8 +124,11 @@
             <trans-unit id="frontend.editContentElement">
                 <target>Inhaltselement bearbeiten</target>
             </trans-unit>
+            <trans-unit id="frontend.hideContentElement">
+                <target>Inhaltselement verbergen</target>
+            </trans-unit>
             <trans-unit id="frontend.showContentElement">
-                <target>Sichtbar</target>
+                <target>Inhaltselement anzeigen</target>
             </trans-unit>
             <trans-unit id="frontend.deleteContentElement">
                 <target>Inhaltselement löschen</target>

@@ -593,7 +593,7 @@ export class VeContentElement extends LitElement {
   render() {
     const toggleIcon = this.isHidden ? 'actions-toggle-off' : 'actions-toggle-on';
     const editLabel = lll('frontend.editContentElement');
-    const toggleLabel = lll('frontend.showContentElement');
+    const toggleLabel = this.isHidden ? lll('frontend.showContentElement') : lll('frontend.hideContentElement');
     const deleteLabel = lll('frontend.deleteContentElement');
     const addLabel = lll('frontend.addContentElementButton');
     const actionBar = html`
@@ -631,7 +631,7 @@ export class VeContentElement extends LitElement {
         ${
           this.hiddenFieldName ?
             html`
-              <button class="button" tabindex="0" type="button" role="switch" @click="${this._toggleHidden}" title="${toggleLabel}" aria-label="${toggleLabel}" aria-checked="${!this.isHidden}" >
+              <button class="button" tabindex="0" type="button" @click="${this._toggleHidden}" title="${toggleLabel}" aria-label="${toggleLabel}">
                 <ve-icon name="${toggleIcon}"></ve-icon>
               </button>
             `
