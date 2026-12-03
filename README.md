@@ -42,7 +42,7 @@ This extension provides visual editing features for content elements in TYPO3 CM
 - 🔦 **Finding editable areas:** use Spotlight to highlight editable text, rich text, images, and content elements.
 - 👻 **Showing empty fields:** use "show empty" when editable but currently empty fields are hard to see.
 - 🌐 **Multi language edits:** available with TYPO3 v14. Use the "Multi language" view to compare translations side by side, edit visible fields in each preview, and save pending changes together.
-- ↔️ **Moving content:** drag content elements by their handle. Hold Ctrl while dropping to copy instead of moving.
+- ↔️ **Moving content:** drag content elements by their handle. A line shows every place the element can go, and the one nearest to the mouse pointer is the target: you do not have to hit it. Drop the element on its own place to leave it where it is. Hold Ctrl while dropping to copy instead of moving.
 - ✍️ **Editing special text characters:** type `&shy;` for a soft hyphen and `&nbsp;` for a non-breaking space. Entity-like text that starts with `&`, such as `&nbsp;`, is shown with `&amp;` while editing so it stays literal text.
 
 ## Template Integration

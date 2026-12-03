@@ -67,7 +67,7 @@ function pageHtml(body) {
   return `<!doctype html>
 <html lang="en">
 <head>
-  <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__'};</script>
+  <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__', newContentUrl: '/new'};</script>
   <script type="importmap">${JSON.stringify(importMap)}</script>
   <style>${editableCss}</style>
   <style>body {margin: 0;}</style>
@@ -966,7 +966,8 @@ async function dropCopy(page, withChanges) {
     // the event gets what the drop zone sets on dragover while the Ctrl key is pressed
     const data = JSON.stringify({table: 'tt_content', uid: 2});
     Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types: ['text/ve-drag'], getData: type => (type === 'text/ve-drag' ? data : '')}});
-    dropZone.shadowRoot.querySelector('div').dispatchEvent(event);
+    // the page takes the drop and hands it to the drop zone of the target (drop-targeting.js)
+    dropZone.drop(event);
   }, withChanges);
   await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
   const question = await page.evaluate(() => {
@@ -1108,4 +1109,92 @@ test('ve-content-element changes the label of its visibility button after a clic
   } finally {
     await page.close();
   }
+});
+
+// three elements one below the other in a column of the page, two children each, so they are not replaced
+const elementsInColumn = `
+  <div style="margin: 50px; width: 400px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${[1, 2, 3].map(uid => `
+        <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="0" elementName="Text ${uid}" canModifyRecord canBeMoved style="display: block; height: 80px; margin-bottom: 20px;">
+          <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
+          <p style="margin: 0;"></p>
+        </ve-content-element>`).join('')}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageWithDragAndDrop(body) {
+  const page = await openPage(body);
+  await page.evaluate(() => Promise.all([
+    import('@typo3/visual-editor/Frontend/components/ve-content-area'),
+    import('@typo3/visual-editor/Frontend/components/ve-drag-handle'),
+    import('@typo3/visual-editor/Frontend/components/ve-drop-zone'),
+  ]));
+  return page;
+}
+
+/**
+ * Picks the content element up by its action bar and moves the mouse to the point, without letting it go.
+ *
+ * @param {import('playwright').Page} page
+ * @param {number} uid
+ * @param {{x: number, y: number}} point
+ * @returns {Promise<void>}
+ */
+async function dragTo(page, uid, point) {
+  await page.hover(`#text${uid}`);
+  const handle = await page.locator(`[id="tt_content:${uid}"] ve-drag-handle`).boundingBox();
+  await page.mouse.move(handle.x + 10, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
+  await page.mouse.move(point.x, point.y, {steps: 5});
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{order: string[], changes: number}>}
+ */
+async function getOrderAndChanges(page) {
+  return page.evaluate(async () => ({
+    order: [...document.getElementById('area').children].map(child => child.id),
+    changes: (await import('@typo3/visual-editor/Frontend/stores/data-handler-store')).dataHandlerStore.changesCount,
+  }));
+}
+
+test('ve-content-element moves to the drop line nearest to the mouse, without hitting a drop zone', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  // 50px below the last element, where no drop zone is
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:2', 'tt_content:3', 'tt_content:1'], changes: 1});
+  await page.close();
+});
+
+test('ve-content-element stays in its place when it is dropped on itself', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 2, {x: 250, y: 190});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+test('ve-content-element is dimmed while it is dragged', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const whileDragged = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-dragged'));
+  await page.mouse.up();
+  const afterDrop = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-dragged'));
+
+  assert.deepEqual([whileDragged, afterDrop], [true, false]);
+  await page.close();
 });

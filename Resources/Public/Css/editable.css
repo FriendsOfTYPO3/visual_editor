@@ -41,6 +41,7 @@
  * focus ring: both follow the round corners, and the browser gives each edge of an outline the same width.
  */
 ve-content-element,
+ve-content-area,
 ve-editable-text,
 ve-editable-rich-text,
 ve-image-highlight {

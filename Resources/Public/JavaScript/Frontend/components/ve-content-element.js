@@ -61,7 +61,7 @@ export class VeContentElement extends LitElement {
     hasActiveDescendant: {type: Boolean, state: true, attribute: false},
     isActionBarInside: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
-    showElementOverlay: {type: Boolean, attribute: false},
+    isDragged: {type: Boolean, state: true, attribute: false},
   };
 
   get editContentUrl() {
@@ -139,6 +139,7 @@ export class VeContentElement extends LitElement {
     this.unsubscribeSyncContentElementMoved = null;
     this.showHidden = showHiddenActive.get();
     this.isFocusVisibleWithin = false;
+    this.isDragged = false;
     this.resizeObserver = new ResizeObserver(() => {
       if (this.#hasFrameArea()) {
         this.#updateFrame();
@@ -496,11 +497,22 @@ export class VeContentElement extends LitElement {
   #onDragInProgressChange() {
     if (!dragInProgressStore.value) {
       this.dragInProgress = false;
+      this.isDragged = false;
     }
     setTimeout(() => {
       // delay the dragInProgress set to true, so the drag handle can be "screenshot". (to create the drag ghost image) (otherwise the drag will immediately end in chromium based browsers)
-      this.dragInProgress = !!dragInProgressStore.value;
+      const drag = dragInProgressStore.value;
+      this.dragInProgress = !!drag;
+      this.isDragged = !!drag && drag.table === this.table && drag.uid === this.uid;
     });
+  }
+
+  /**
+   * Flashes the element after it was moved, so the editor sees where it landed.
+   */
+  showLanding() {
+    this.classList.add('ve-landed');
+    this.renderRoot.addEventListener('animationend', () => this.classList.remove('ve-landed'), {once: true});
   }
 
   get hasContentAreaAsParent() {
@@ -588,6 +600,7 @@ export class VeContentElement extends LitElement {
     }
     // hide the whole element when "Show hidden" is off and this element is hidden
     this.classList.toggle('ve-hidden', this.hideBecauseHidden);
+    this.classList.toggle('ve-dragged', this.isDragged);
   }
 
   render() {
@@ -669,8 +682,8 @@ export class VeContentElement extends LitElement {
           ></ve-drop-zone>`
           : ''
       }
-      <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.isPointerNearBadge ? ' nearBadge' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
-      ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame" ?data-ve-cutout="${!this.hasActiveDescendant}"></div>` : ''}
+      <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.isPointerNearBadge ? ' nearBadge' : ''}"></div>
+      ${(this.isHovered || this.isFocusVisibleWithin) && !this.dragInProgress ? html`<div class="frame" ?data-ve-cutout="${!this.hasActiveDescendant}"></div>` : ''}
     `;
   }
 
@@ -686,6 +699,12 @@ export class VeContentElement extends LitElement {
 
     :host(.ve-hidden) {
       display: none;
+    }
+
+    /* the element the editor drags */
+    :host(.ve-dragged) {
+      opacity: 0.4;
+      transition: opacity 0.15s ease;
     }
 
     .border {
@@ -742,8 +761,16 @@ export class VeContentElement extends LitElement {
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
 
-    .border.showElementOverlay {
-      background-image: linear-gradient(to top, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
+    /* the element was moved here, see showLanding() */
+    :host(.ve-landed) .border {
+      animation: landed 1s ease-out;
+    }
+
+    @keyframes landed {
+      from {
+        box-shadow: inset 0 0 0 3px var(--ve-accent);
+        background-color: color-mix(in srgb, var(--ve-accent) 16%, transparent);
+      }
     }
 
     /* The frame covers the whole element and the spotlight cut-outs of its fields (see #updateFrame).

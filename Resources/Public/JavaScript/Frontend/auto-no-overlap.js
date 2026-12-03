@@ -1,13 +1,13 @@
 import {sortTheNodesThroughTheShadowRootsAndSlots} from '@typo3/visual-editor/Frontend/sort-the-nodes-through-the-shadow-roots-and-slots';
 
 /**
- * @type {Record<'ve-drag-handle'|'ve-drop-zone', HTMLElement[]>}
+ * @type {Record<'ve-drag-handle', HTMLElement[]>}
  */
 let globalLists = {};
 
 /**
  * @param element {HTMLElement}
- * @param group {'ve-drag-handle'|'ve-drop-zone'}
+ * @param group {'ve-drag-handle'}
  */
 export function autoNoOverlap(element, group) {
   if (!element) {
@@ -48,7 +48,7 @@ function findConcealedElements(element, htmlElements) {
 
 /**
  * @param list {HTMLElement[]}
- * @param group {'ve-drag-handle'|'ve-drop-zone'}
+ * @param group {'ve-drag-handle'}
  */
 function calculate(list, group) {
   const orderedList = sortTheNodesThroughTheShadowRootsAndSlots(list)
@@ -79,22 +79,13 @@ function calculate(list, group) {
 
       const currentPadding = parseFloat(concealedElement.style.getPropertyValue('--auto-no-overlap-padding')) || 0;
 
-      if (group === 've-drop-zone') {
-        // if it is transform, we need to add the current padding as well
-        if (requiredPadding <= 0) {
-          continue; // do not lower the padding again
-        }
-        const newPadding = (currentPadding + requiredPadding) + 'px';
-        concealedElement.style.setProperty('--auto-no-overlap-padding', newPadding);
-      } else {
-        // if it is padding-bottom, we can just set it (if larger than current)
-        if (currentPadding >= requiredPadding) {
-          // already enough padding
-          continue;
-        }
-        concealedElement.style.setProperty('--auto-no-overlap-padding', requiredPadding + 'px');
-        // concealedElement.style.paddingBottom = requiredPadding + 'px';
+      // if it is padding-bottom, we can just set it (if larger than current)
+      if (currentPadding >= requiredPadding) {
+        // already enough padding
+        continue;
       }
+      concealedElement.style.setProperty('--auto-no-overlap-padding', requiredPadding + 'px');
+      // concealedElement.style.paddingBottom = requiredPadding + 'px';
     }
   }
 }
