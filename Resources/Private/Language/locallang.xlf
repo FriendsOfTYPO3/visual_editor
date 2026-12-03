@@ -89,10 +89,22 @@
                 <source>Only digits, a decimal separator and a leading minus sign are allowed.</source>
             </trans-unit>
             <trans-unit id="frontend.confirmCopy">
-                <source>copy the element?</source>
+                <source>Copy the element?</source>
             </trans-unit>
             <trans-unit id="frontend.confirmCopy.saveAll">
                 <source>Save all changes, and copy the element?</source>
+            </trans-unit>
+            <trans-unit id="frontend.copyContentElement">
+                <source>Copy content element</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.copy">
+                <source>Copy</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.saveAndCopy">
+                <source>Save and copy</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.cancel">
+                <source>Cancel</source>
             </trans-unit>
             <trans-unit id="frontend.addContentElement">
                 <source>Create new Content in</source>

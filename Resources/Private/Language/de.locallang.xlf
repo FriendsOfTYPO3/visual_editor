@@ -94,6 +94,18 @@
             <trans-unit id="frontend.confirmCopy.saveAll">
                 <target>Alle Änderungen speichern und Element kopieren?</target>
             </trans-unit>
+            <trans-unit id="frontend.copyContentElement">
+                <target>Inhaltselement kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.copy">
+                <target>Kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.saveAndCopy">
+                <target>Speichern und kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.cancel">
+                <target>Abbrechen</target>
+            </trans-unit>
             <trans-unit id="frontend.addContentElement">
                 <target>Neuen Inhalt erstellen in</target>
             </trans-unit>

@@ -932,3 +932,130 @@ test('ve-content-element removes itself when the editor confirms the modal of th
     await page.close();
   }
 });
+
+/**
+ * Drops a content element on the drop zone below the element with the Ctrl key, which copies it.
+ *
+ * @param {import('playwright').Page} page
+ * @param {boolean} withChanges whether the page has unsaved changes, which are saved together with the copy
+ * @returns {Promise<{title: string, severity: string, content: string, buttons: string[], hasBrowserDialog: () => boolean, errors: string[]}>}
+ */
+async function dropCopy(page, withChanges) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let browserDialogs = 0;
+  page.on('dialog', async (dialog) => {
+    browserDialogs++;
+    await dialog.dismiss();
+  });
+  await page.evaluate(async (withChanges) => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    if (withChanges) {
+      dataHandlerStore.setInitialData('tt_content', 1, 'header', 'Text');
+      dataHandlerStore.setData('tt_content', 1, 'header', 'Changed text');
+    }
+    // ve-content-element renders the drop zone, the page loads its component
+    await import('@typo3/visual-editor/Frontend/components/ve-drop-zone');
+    await customElements.whenDefined('ve-drop-zone');
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const dropZone = element.shadowRoot.querySelector('ve-drop-zone');
+    await dropZone.updateComplete;
+    const event = new DragEvent('drop', {bubbles: true, cancelable: true, composed: true});
+    // a script cannot start a real drag, and the browser keeps the drop effect of a DataTransfer of a script at "none":
+    // the event gets what the drop zone sets on dragover while the Ctrl key is pressed
+    const data = JSON.stringify({table: 'tt_content', uid: 2});
+    Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types: ['text/ve-drag'], getData: type => (type === 'text/ve-drag' ? data : '')}});
+    dropZone.shadowRoot.querySelector('div').dispatchEvent(event);
+  }, withChanges);
+  await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
+  const question = await page.evaluate(() => {
+    const modal = document.querySelector('.test-modal');
+    if (!modal) {
+      return {title: '', severity: '', content: '', buttons: []};
+    }
+    return {
+      title: modal.dataset.title,
+      severity: modal.dataset.severity,
+      content: modal.querySelector('p').textContent,
+      buttons: [...modal.querySelectorAll('button')].map(button => `${button.textContent} ${button.className}`),
+    };
+  });
+  return {...question, hasBrowserDialog: () => browserDialogs > 0, errors};
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>} the actions of the commands of the data handler, e.g. ['copy']
+ */
+async function getCommandActions(page) {
+  return page.evaluate(async () => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    return dataHandlerStore.cmdArray.flatMap(cmd => Object.values(cmd).flatMap(byUid => Object.values(byUid).flatMap(actions => Object.keys(actions))));
+  });
+}
+
+test('ve-drop-zone asks in a modal of the TYPO3 backend before it copies a content element', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const question = await dropCopy(page, false);
+
+    assert.equal(question.hasBrowserDialog(), false);
+    assert.deepEqual(
+      {title: question.title, severity: question.severity, content: question.content, buttons: question.buttons},
+      {
+        title: 'frontend.copyContentElement',
+        severity: '1',
+        content: 'frontend.confirmCopy',
+        buttons: ['frontend.confirmCopy.cancel btn-default', 'frontend.confirmCopy.copy btn-warning'],
+      },
+    );
+    assert.deepEqual(question.errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone asks to save all changes before it copies a content element of a page with changes', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const question = await dropCopy(page, true);
+
+    assert.deepEqual(
+      {content: question.content, buttons: question.buttons},
+      {
+        content: 'frontend.confirmCopy.saveAll',
+        buttons: ['frontend.confirmCopy.cancel btn-default', 'frontend.confirmCopy.saveAndCopy btn-warning'],
+      },
+    );
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone does not copy when the editor cancels the modal', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await dropCopy(page, false);
+    await page.getByRole('button', {name: 'frontend.confirmCopy.cancel'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.deepEqual(await getCommandActions(page), []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone copies the content element when the editor confirms the modal', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    await dropCopy(page, false);
+    await page.getByRole('button', {name: 'frontend.confirmCopy.copy'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.deepEqual(await getCommandActions(page), ['copy']);
+  } finally {
+    await page.close();
+  }
+});
