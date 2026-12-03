@@ -124,6 +124,9 @@
             <trans-unit id="frontend.editContentElement">
                 <source>Edit content element</source>
             </trans-unit>
+            <trans-unit id="frontend.hideContentElement">
+                <source>Hide content element</source>
+            </trans-unit>
             <trans-unit id="frontend.showContentElement">
                 <source>Show content element</source>
             </trans-unit>

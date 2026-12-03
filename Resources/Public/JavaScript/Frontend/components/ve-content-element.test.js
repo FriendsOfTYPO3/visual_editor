@@ -1059,3 +1059,53 @@ test('ve-drop-zone copies the content element when the editor confirms the modal
     await page.close();
   }
 });
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{name: string|null, title: string|null, role: string|null, ariaChecked: string|null}>}
+ */
+async function getVisibilityButton(page) {
+  return page.evaluate(() => {
+    const element = document.querySelector('#element');
+    const icon = element.shadowRoot.querySelector('ve-icon[name^="actions-toggle"]');
+    const button = icon.closest('button');
+    return {
+      name: button.getAttribute('aria-label'),
+      title: button.getAttribute('title'),
+      role: button.getAttribute('role'),
+      ariaChecked: button.getAttribute('aria-checked'),
+    };
+  });
+}
+
+// like the other buttons of the action bar, the button names the action of a click
+for (const [state, body, label] of [
+  ['visible', elementInContentArea.replace('canModifyRecord', 'canModifyRecord hiddenFieldName="hidden"'), 'frontend.hideContentElement'],
+  ['hidden', elementInContentArea.replace('canModifyRecord', 'canModifyRecord hiddenFieldName="hidden" isHidden'), 'frontend.showContentElement'],
+]) {
+  test(`ve-content-element names the action of its visibility button on a ${state} content element`, async () => {
+    const page = await openPage(body);
+    try {
+      await page.locator('#element').hover();
+
+      assert.deepEqual(await getVisibilityButton(page), {name: label, title: label, role: null, ariaChecked: null});
+      assert.equal(await page.getByRole('button', {name: label}).count(), 1);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test('ve-content-element changes the label of its visibility button after a click', async () => {
+  const page = await openPage(elementInContentArea.replace('canModifyRecord', 'canModifyRecord hiddenFieldName="hidden"'));
+  try {
+    await page.locator('#element').hover();
+    await page.getByRole('button', {name: 'frontend.hideContentElement'}).click();
+
+    assert.equal((await getVisibilityButton(page)).name, 'frontend.showContentElement');
+    await page.getByRole('button', {name: 'frontend.showContentElement'}).click();
+    assert.equal((await getVisibilityButton(page)).name, 'frontend.hideContentElement');
+  } finally {
+    await page.close();
+  }
+});
