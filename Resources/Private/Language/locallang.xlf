@@ -115,6 +115,12 @@
             <trans-unit id="frontend.confirmDelete">
                 <source>Delete this content element? It is removed from the page when you save.</source>
             </trans-unit>
+            <trans-unit id="frontend.confirmDelete.delete">
+                <source>Delete</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.cancel">
+                <source>Cancel</source>
+            </trans-unit>
             <trans-unit id="frontend.addContentElementButton">
                 <source>Add content element</source>
             </trans-unit>

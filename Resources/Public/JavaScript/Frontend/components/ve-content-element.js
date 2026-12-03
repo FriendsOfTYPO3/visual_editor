@@ -3,6 +3,7 @@ import {lll} from '@typo3/core/lit-helper.js';
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
 import {openModal} from '@typo3/visual-editor/Frontend/components/ve-iframe-popup';
+import {confirmInModal} from '@typo3/visual-editor/Frontend/confirm-in-modal';
 import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handler-store';
 import {calculateAllDebounced} from '@typo3/visual-editor/Frontend/auto-no-overlap';
 import {getAriaRole} from '@typo3/visual-editor/Frontend/get-aria-role';
@@ -80,7 +81,13 @@ export class VeContentElement extends LitElement {
 
   async _delete() {
     // the element disappears at once and can only be restored by discarding all changes of the page
-    if (!confirm(lll('frontend.confirmDelete'))) {
+    const isConfirmed = await confirmInModal(
+      lll('frontend.deleteContentElement'),
+      lll('frontend.confirmDelete'),
+      lll('frontend.confirmDelete.delete'),
+      lll('frontend.confirmDelete.cancel'),
+    );
+    if (!isConfirmed) {
       return;
     }
     dataHandlerStore.addCmd(this.table, this.uid, 'delete', 1);

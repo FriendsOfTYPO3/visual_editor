@@ -24,6 +24,8 @@ const importMap = {
     '@lit/reactive-element': '/node_modules/@lit/reactive-element/reactive-element.js',
     '@lit/reactive-element/': '/node_modules/@lit/reactive-element/',
     '@typo3/core/lit-helper.js': '/lit-helper.js',
+    '@typo3/backend/modal.js': '/modal.js',
+    '@typo3/backend/severity.js': '/severity.js',
     '@typo3/visual-editor/': '/visual-editor/',
   },
 };
@@ -77,6 +79,29 @@ function pageHtml(body) {
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
 
+// the modal of the TYPO3 backend is not part of the test: a plain element with the same API takes its place
+const modalSource = `export default {
+  confirm(title, content, severity, buttons) {
+    const modal = document.createElement('div');
+    modal.className = 'test-modal';
+    modal.dataset.title = title;
+    modal.dataset.severity = severity;
+    modal.append(Object.assign(document.createElement('p'), {textContent: content}));
+    modal.hideModal = () => {
+      modal.remove();
+      modal.dispatchEvent(new Event('typo3-modal-hidden'));
+    };
+    for (const button of buttons) {
+      const element = Object.assign(document.createElement('button'), {textContent: button.text, className: button.btnClass});
+      element.addEventListener('click', (event) => button.trigger(event, modal));
+      modal.append(element);
+    }
+    document.body.append(modal);
+    return modal;
+  },
+};`;
+const severitySource = 'export default {warning: 1};';
+
 // at a scale of 125 %, one CSS pixel covers 1.25 pixels of the screen, and 0.4px is not on a pixel of the screen
 const textAtFractionalPosition = `
   <div style="height: 73.4px;"></div>
@@ -127,6 +152,12 @@ async function resolvePath(path, body) {
   }
   if (path === '/lit-helper.js') {
     return {contentType: 'text/javascript', body: litHelperSource};
+  }
+  if (path === '/modal.js') {
+    return {contentType: 'text/javascript', body: modalSource};
+  }
+  if (path === '/severity.js') {
+    return {contentType: 'text/javascript', body: severitySource};
   }
   if (path.startsWith('/visual-editor/')) {
     // modules of this extension are imported without file extension
@@ -669,32 +700,66 @@ test('ve-content-element puts the frame and the stripes of a hidden content elem
 });
 
 /**
- * Clicks the delete button of the content element and answers the confirmation.
+ * Clicks the delete button of the content element and returns the question of the modal.
  *
  * @param {import('playwright').Page} page
- * @param {boolean} accept
- * @returns {Promise<{message: string, errors: string[]}>}
+ * @returns {Promise<{title: string, severity: string, content: string, buttons: string[], hasBrowserDialog: () => boolean, errors: string[]}>}
  */
-async function deleteAndAnswer(page, accept) {
+async function clickDelete(page) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  let message = '';
-  page.once('dialog', async (dialog) => {
-    message = dialog.message();
-    await (accept ? dialog.accept() : dialog.dismiss());
+  let browserDialogs = 0;
+  page.on('dialog', async (dialog) => {
+    browserDialogs++;
+    await dialog.dismiss();
   });
   await page.locator('#element').hover();
   await page.getByRole('button', {name: 'frontend.deleteContentElement'}).click();
-  await page.waitForTimeout(200);
-  return {message, errors};
+  await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
+  const question = await page.evaluate(() => {
+    const modal = document.querySelector('.test-modal');
+    if (!modal) {
+      return {title: '', severity: '', content: '', buttons: []};
+    }
+    return {
+      title: modal.dataset.title,
+      severity: modal.dataset.severity,
+      content: modal.querySelector('p').textContent,
+      buttons: [...modal.querySelectorAll('button')].map(button => `${button.textContent} ${button.className}`),
+    };
+  });
+  return {...question, hasBrowserDialog: () => browserDialogs > 0, errors};
 }
 
-test('ve-content-element stays when the editor cancels the confirmation of the delete button', async () => {
+test('ve-content-element asks in a modal of the TYPO3 backend before it deletes itself', async () => {
   const page = await openPage(elementInContentArea);
   try {
-    const {message, errors} = await deleteAndAnswer(page, false);
+    const question = await clickDelete(page);
 
-    assert.equal(message, 'frontend.confirmDelete');
+    assert.equal(question.hasBrowserDialog(), false);
+    assert.deepEqual(
+      {title: question.title, severity: question.severity, content: question.content, buttons: question.buttons},
+      {
+        title: 'frontend.deleteContentElement',
+        severity: '1',
+        content: 'frontend.confirmDelete',
+        buttons: ['frontend.confirmDelete.cancel btn-default', 'frontend.confirmDelete.delete btn-warning'],
+      },
+    );
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(question.errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element stays when the editor cancels the modal of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await clickDelete(page);
+    await page.getByRole('button', {name: 'frontend.confirmDelete.cancel'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
     assert.equal(await page.locator('#element').count(), 1);
     assert.deepEqual(errors, []);
   } finally {
@@ -702,12 +767,28 @@ test('ve-content-element stays when the editor cancels the confirmation of the d
   }
 });
 
-test('ve-content-element removes itself after the confirmation of the delete button', async () => {
+test('ve-content-element stays when the editor closes the modal of the delete button without a button', async () => {
   const page = await openPage(elementInContentArea);
   try {
-    const {message, errors} = await deleteAndAnswer(page, true);
+    const {errors} = await clickDelete(page);
+    // for example with the escape key or the close button of the modal
+    await page.evaluate(() => document.querySelector('.test-modal').hideModal());
+    await page.waitForTimeout(100);
 
-    assert.equal(message, 'frontend.confirmDelete');
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element removes itself when the editor confirms the modal of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await clickDelete(page);
+    await page.getByRole('button', {name: 'frontend.confirmDelete.delete'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
     assert.equal(await page.locator('#element').count(), 0);
     assert.deepEqual(errors, []);
   } finally {
