@@ -57,7 +57,7 @@ final readonly class PersistenceController
             $errorLog = [...$errorLog, ...$this->dataHandlerService->run([], $cmd, $correlationId)];
         }
 
-        $this->sysHistoryCombiner->combine();
+        $this->sysHistoryCombiner->combine($data, $cmdArray);
 
         if ($errorLog) {
             return new JsonResponse(['success' => false, 'errorLog' => $errorLog], 500);
