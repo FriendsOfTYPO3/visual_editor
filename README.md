@@ -306,6 +306,23 @@ final class ModifyNewContentElementWizardUrlParameterEventListener
 
 The additional parameter is then available from the request of TYPO3 Core's `ModifyNewContentElementWizardItemsEvent`, where it can be used, for example, to adjust the `defaultValues` of wizard items.
 
+## Record history
+
+For each save, TYPO3 writes one `sys_history` entry for each changed record. Autosave saves often, thus the Visual Editor combines the entries of a chain of saves into one entry. The record history then shows the effective change, not each autosave.
+
+- A chain contains the changes of one record that one backend user saved in the Visual Editor, in the same workspace. In a workspace, these are the entries of the workspace version.
+- The Visual Editor merges each save into the oldest entry of the chain. The combined entry keeps the uid and the time of the oldest entry.
+- A save more than 60 seconds after the oldest entry of the chain starts a new entry. Thus a long session with autosave gives many entries, not one.
+- These entries end a chain: a change by another user, a change outside the Visual Editor (for example in the record edit form), and the creation, move, deletion or restoration of the record. A copy is a new record, thus its chain starts after its creation entry.
+- If the changes of a chain cancel each other, for example a text that you change and then change back, the Visual Editor removes the entries of the chain.
+- The backend log (`sys_log`) links each save to its history entry. The Visual Editor changes these links to the combined entry. If it removes the entries of a chain, the log shows no history link for these saves.
+- If the combination fails, the save is still successful. The Visual Editor writes the error to the TYPO3 log and keeps the history entries.
+- Autosave waits 1 second after the last change before it saves.
+
+TYPO3 13 and TYPO3 14 are different: a move or a copy with new values (for example the new column of a moved content element) writes these values with a second DataHandler. In TYPO3 14, this DataHandler uses the correlation id of the Visual Editor save, thus the next save can merge into its entry. In TYPO3 13, this DataHandler has its own correlation id, thus its entry ends the chain.
+
+The combined entry does not keep the intermediate states of the record. If your site uses `sys_history` as a full audit log of each save, this feature removes information from it. There is no setting to disable it.
+
 ## Known limitations
 
 - Wrapped content elements rendered with `f:render.contentArea` and `recordAs` are not currently supported for drag-and-drop. In this setup, drag handles may disappear. Move the wrapping markup into the content element rendering instead of wrapping elements at the `contentArea` level.
