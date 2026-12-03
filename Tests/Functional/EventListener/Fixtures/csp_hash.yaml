@@ -1,0 +1,23 @@
+inheritDefault: false
+behavior:
+  useNonce: false
+  useHash: true
+mutations:
+  - mode: set
+    directive: 'default-src'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'script-src'
+    sources:
+      - "'self'"
+      - "'sha256-VwUvEVQZWEjMXlMEqNdsYaQvIAnnVcCWywPS/PQf590='"
+  - mode: set
+    directive: 'style-src'
+    sources:
+      - "'self'"
+      - "'sha256-V9peKTbL3Rd+jUzJ75RWOP690xJYPvrLxXLPCQZCDA0='"
+  - mode: set
+    directive: 'require-trusted-types-for'
+    sources:
+      - "'script'"
