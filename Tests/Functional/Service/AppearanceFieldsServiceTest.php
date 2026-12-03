@@ -20,6 +20,10 @@ use function array_column;
 
 final class AppearanceFieldsServiceTest extends FunctionalTestCase
 {
+    protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
+    ];
+
     protected array $testExtensionsToLoad = [
         'typo3conf/ext/visual_editor',
     ];

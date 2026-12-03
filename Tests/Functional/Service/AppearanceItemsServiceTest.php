@@ -18,6 +18,10 @@ use function array_intersect_key;
 
 final class AppearanceItemsServiceTest extends FunctionalTestCase
 {
+    protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
+    ];
+
     protected array $testExtensionsToLoad = [
         'typo3conf/ext/visual_editor',
     ];

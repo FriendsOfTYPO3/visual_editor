@@ -19,6 +19,10 @@ use const JSON_THROW_ON_ERROR;
 
 final class AppearanceItemsControllerTest extends FunctionalTestCase
 {
+    protected array $coreExtensionsToLoad = [
+        'rte_ckeditor',
+    ];
+
     protected array $testExtensionsToLoad = [
         'typo3conf/ext/visual_editor',
     ];

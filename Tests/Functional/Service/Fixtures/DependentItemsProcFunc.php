@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\VisualEditor\Tests\Functional\Service\Fixtures;
 
+use ArrayAccess;
+
 use function array_values;
 use function array_filter;
 use function in_array;
@@ -27,7 +29,7 @@ final class DependentItemsProcFunc
 
         $params['items'] = array_values(array_filter(
             $params['items'],
-            static fn(array|\ArrayAccess $item): bool => !in_array((string)$item['value'], ['large', 'extra-large'], true),
+            static fn(array|ArrayAccess $item): bool => !in_array((string)$item['value'], ['large', 'extra-large'], true),
         ));
     }
 }
