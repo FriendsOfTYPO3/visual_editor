@@ -22,6 +22,12 @@
             <trans-unit id="save.changes">
                 <source>Save %d changes</source>
             </trans-unit>
+            <trans-unit id="save.succeeded.change">
+                <source>1 change saved</source>
+            </trans-unit>
+            <trans-unit id="save.succeeded.changes">
+                <source>%d changes saved</source>
+            </trans-unit>
             <trans-unit id="save.failed">
                 <source>Error while saving</source>
             </trans-unit>

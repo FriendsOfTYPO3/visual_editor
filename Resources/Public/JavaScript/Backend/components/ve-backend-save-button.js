@@ -1,5 +1,6 @@
 import {css, html, LitElement} from 'lit';
 import {lll} from '@typo3/core/lit-helper.js';
+import Notification from '@typo3/backend/notification.js';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
 import {useDataHandler} from '@typo3/visual-editor/Backend/use-data-handler';
 import {reloadAllChildFrames} from '@typo3/visual-editor/Backend/reload-all-child-frames';
@@ -110,7 +111,11 @@ export class VeBackendSaveButton extends LitElement {
     this.invalidCount = invalidCount;
   }
 
-  async doSave() {
+  /**
+   * @param options {{notify?: boolean}|null} notify: confirm a successful save with a notification, not wanted for autosave
+   */
+  async doSave(options = null) {
+    const notify = options?.notify ?? true;
     if (this.isInteractionDisabled) {
       return;
     }
@@ -147,6 +152,8 @@ export class VeBackendSaveButton extends LitElement {
       sendMessage('saveEnded');
       if (!saveOk) {
         reloadAllChildFrames();
+      } else if (notify) {
+        Notification.success(lll(count === 1 ? 'save.succeeded.change' : 'save.succeeded.changes', count));
       }
     } finally {
       editorStates.clear();

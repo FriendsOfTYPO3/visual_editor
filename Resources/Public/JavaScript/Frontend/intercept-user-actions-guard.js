@@ -1,6 +1,7 @@
 import {lll} from '@typo3/core/lit-helper.js';
 import Modal from '@typo3/backend/modal.js';
 import Severity from '@typo3/backend/severity.js';
+import {ModuleStateStorage} from '@typo3/backend/storage/module-state-storage.js';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
 
 export class InterceptUserActionsGuard {
@@ -32,19 +33,30 @@ export class InterceptUserActionsGuard {
     }
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const keepEditing = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        // the page tree selects the clicked page before it asks: select the edited page again
+        ModuleStateStorage.update('web', window.veInfo.pageId);
+        reject();
+      };
       const buttons = [
         {
           text: lll('buttons.confirm.close_without_save.no'),
           btnClass: 'btn-default',
           trigger: (_e, modal) => {
             modal.hideModal();
-            reject();
+            keepEditing();
           },
         },
         {
           text: lll('buttons.confirm.close_without_save.yes'),
           btnClass: 'btn-warning',
           trigger: (_e, modal) => {
+            settled = true;
             modal.hideModal();
             this.dataHandlerStore.reset();
             resolve();
@@ -58,6 +70,7 @@ export class InterceptUserActionsGuard {
           text: lll('buttons.confirm.save_and_close'),
           btnClass: 'btn-primary',
           trigger: async (_e, modal) => {
+            settled = true;
             modal.hideModal();
             sendMessage('doSave');
             const unsubscribe = onMessage('saveEnded', () => {
@@ -68,12 +81,14 @@ export class InterceptUserActionsGuard {
         });
       }
 
-      Modal.confirm(
+      const modal = Modal.confirm(
         lll('label.confirm.close_without_save.title'),
         lll('label.confirm.close_without_save.content'),
         Severity.warning,
         buttons,
       );
+      // closing the modal (close button, Escape) also keeps editing
+      modal.addEventListener('typo3-modal-hidden', keepEditing);
     });
   }
 }
