@@ -96,7 +96,12 @@ loadHelp() {
 Usage: $0 [options] [phpunit args]
 
 Options:
-  -s <unit|functional>    Test suite to run
+  -s <unit|functional|e2e>
+                          Test suite to run
+                          e2e: end-to-end tests in Chromium (Tests/E2E), needs Node.js and
+                          the Chromium of Playwright on the host (npm ci; npx playwright install chromium).
+                          Set E2E_CSP_MODE=nonce or E2E_CSP_MODE=hash to test only one mode,
+                          and E2E_PORT to change the port of the web server (default: 8080).
   -b <docker|podman>      Container runtime
   -p <8.2|8.3|8.4|8.5>    PHP version (default: 8.2)
   -d <sqlite|mariadb|mysql|postgres>
@@ -111,6 +116,7 @@ Examples:
   ./Build/Scripts/runTests.sh -s unit
   ./Build/Scripts/runTests.sh -s functional
   ./Build/Scripts/runTests.sh -s functional -d sqlite -- --filter LocalizationServiceTest
+  ./Build/Scripts/runTests.sh -s e2e
 EOF
 }
 
@@ -270,6 +276,47 @@ case ${TEST_SUITE} in
                 SUITE_EXIT_CODE=$?
                 ;;
         esac
+        ;;
+    e2e)
+        # The test prepares a TYPO3 instance with the fixtures of Tests/E2E/Fixtures, the PHP web server serves it.
+        # The web server uses the network of the host: with a published port, some requests of Chromium stall.
+        E2E_PORT=${E2E_PORT:-8080}
+        E2E_INSTANCE_FILE="${CORE_ROOT}/public/typo3temp/var/tests/e2e-instance.json"
+        rm -f "${E2E_INSTANCE_FILE}"
+        rm -rf "${CORE_ROOT}/public/typo3temp/var/tests/functional-sqlite-dbs"
+        mkdir -p "${CORE_ROOT}/public/typo3temp/var/tests/functional-sqlite-dbs/"
+        SUITE_EXIT_CODE=0
+        ${CONTAINER_BIN} run ${CONTAINER_COMMON_PARAMS} --name e2e-prepare-${SUFFIX} ${XDEBUG_MODE} -e XDEBUG_CONFIG="${XDEBUG_CONFIG}" -e typo3DatabaseDriver=pdo_sqlite ${IMAGE_PHP} vendor/bin/phpunit -c Build/phpunit/FunctionalTests.xml Tests/E2E/ || SUITE_EXIT_CODE=$?
+        if [ ${SUITE_EXIT_CODE} -ne 0 ]; then
+            cleanUp
+            exit ${SUITE_EXIT_CODE}
+        fi
+
+        INSTANCE_PATH=$(sed -e 's/.*"instancePath":"\([^"]*\)".*/\1/' -e 's|\\/|/|g' "${E2E_INSTANCE_FILE}")
+        ${CONTAINER_BIN} run -d --rm ${USERSET} --network host --name e2e-web-${SUFFIX} \
+            -v ${CORE_ROOT}:${CORE_ROOT} -w ${INSTANCE_PATH} ${XDEBUG_MODE} -e XDEBUG_CONFIG="${XDEBUG_CONFIG}" \
+            -e PHP_CLI_SERVER_WORKERS=8 -e TYPO3_CONTEXT=Testing \
+            -e TYPO3_PATH_ROOT=${INSTANCE_PATH} -e TYPO3_PATH_WEB=${INSTANCE_PATH} -e TYPO3_PATH_APP=${INSTANCE_PATH} \
+            ${IMAGE_PHP} php -S 127.0.0.1:${E2E_PORT} -t ${INSTANCE_PATH} ${CORE_ROOT}/Tests/E2E/router.php >/dev/null
+        COUNT=0
+        until (exec 3<>/dev/tcp/127.0.0.1/${E2E_PORT}) 2>/dev/null; do
+            if [ ${COUNT} -gt 30 ]; then
+                echo "The web server does not start on port ${E2E_PORT}." >&2
+                ${CONTAINER_BIN} kill e2e-web-${SUFFIX} >/dev/null 2>&1 || true
+                cleanUp
+                exit 1
+            fi
+            sleep 1
+            COUNT=$((COUNT + 1))
+        done
+
+        E2E_BASE_URL=http://127.0.0.1:${E2E_PORT} node --test --test-reporter=spec Tests/E2E/*.test.js || SUITE_EXIT_CODE=$?
+        if [ ${SUITE_EXIT_CODE} -ne 0 ]; then
+            echo "Errors of the web server and of TYPO3:"
+            ${CONTAINER_BIN} logs e2e-web-${SUFFIX} 2>&1 | grep -E "PHP (Fatal|Warning|Notice)|\[5[0-9][0-9]\]" | tail -n 50
+            cat "${INSTANCE_PATH}"/typo3temp/var/log/*.log 2>/dev/null | tail -n 50
+        fi
+        ${CONTAINER_BIN} kill e2e-web-${SUFFIX} >/dev/null 2>&1 || true
         ;;
     help)
         loadHelp

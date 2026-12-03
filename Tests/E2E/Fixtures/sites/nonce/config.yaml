@@ -1,0 +1,8 @@
+rootPageId: 2
+base: '/nonce/'
+languages:
+  -
+    languageId: 0
+    title: English
+    locale: en_US.UTF-8
+    base: /

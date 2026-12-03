@@ -1,0 +1,6 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:asset.script identifier="siteAssetScript" useNonce="1">window.__siteAssetScript = true;</f:asset.script>
+<f:if condition="{siteScript} == 'nonce'">
+  <script nonce="{f:security.nonce()}">window.__siteNonceScript = true;</script>
+</f:if>
+</html>

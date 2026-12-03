@@ -7,7 +7,7 @@ import {FlatCompat} from '@eslint/eslintrc';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const javascriptFiles = ['Resources/Public/JavaScript/**/*.js', 'eslint.config.mjs'];
+const javascriptFiles = ['Resources/Public/JavaScript/**/*.js', 'Tests/E2E/**/*.js', 'eslint.config.mjs'];
 const compat = new FlatCompat({
   baseDirectory: __dirname,
   recommendedConfig: js.configs.recommended,
@@ -48,6 +48,15 @@ export default [
     settings: {
       wc: {
         elementBaseClasses: ['LitElement'],
+      },
+    },
+  },
+  {
+    // the end-to-end tests run in Node.js and send functions to the browser
+    files: ['Tests/E2E/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
       },
     },
   },

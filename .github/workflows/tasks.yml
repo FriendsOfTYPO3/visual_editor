@@ -131,6 +131,34 @@ jobs:
       - run: composer update --with typo3/cms-core:^${{ matrix.typo3 }}
       - run: CI=true ./Build/Scripts/runTests.sh -p ${{ matrix.php }} -d ${{ matrix.dbms }} -s functional
 
+  e2e-tests:
+    name: "e2e TYPO3: ${{ matrix.typo3 }} CSP: ${{ matrix.csp }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # TYPO3 v13 has no hashes for assets, thus only the nonce mode is tested there.
+        include:
+          - typo3: '13'
+            csp: 'nonce'
+          - typo3: '14'
+            csp: 'nonce'
+          - typo3: '14'
+            csp: 'hash'
+    steps:
+      - name: Setup PHP with PECL extension
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: composer update --with typo3/cms-core:^${{ matrix.typo3 }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: CI=true E2E_CSP_MODE=${{ matrix.csp }} ./Build/Scripts/runTests.sh -p 8.2 -s e2e
+
   ter-release:
     name: Publish new version to TER
     runs-on: ubuntu-latest

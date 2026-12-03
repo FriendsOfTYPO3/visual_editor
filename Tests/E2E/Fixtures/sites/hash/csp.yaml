@@ -1,0 +1,32 @@
+# Strict policy with hashes (TYPO3 v14): TYPO3 adds the hashes of its assets,
+# the hash of the static script in Partials/v14/SiteScripts.html is registered here
+inheritDefault: false
+behavior:
+  useNonce: false
+  useHash: true
+mutations:
+  - mode: set
+    directive: 'default-src'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'script-src'
+    sources:
+      - "'self'"
+      - "'sha256-ibWlMnRrzfF+OgXPPi6azavtflzXpRLuzR6ra6+FYTc='"
+  - mode: set
+    directive: 'style-src'
+    sources:
+      - "'self'"
+  - mode: set
+    directive: 'img-src'
+    sources:
+      - "'self'"
+  - mode: set
+    directive: 'frame-ancestors'
+    sources:
+      - "'self'"
+  - mode: set
+    directive: 'require-trusted-types-for'
+    sources:
+      - "'script'"
