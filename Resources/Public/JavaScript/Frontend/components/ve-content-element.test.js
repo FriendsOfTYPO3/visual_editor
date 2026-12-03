@@ -24,6 +24,8 @@ const importMap = {
     '@lit/reactive-element': '/node_modules/@lit/reactive-element/reactive-element.js',
     '@lit/reactive-element/': '/node_modules/@lit/reactive-element/',
     '@typo3/core/lit-helper.js': '/lit-helper.js',
+    '@typo3/backend/modal.js': '/modal.js',
+    '@typo3/backend/severity.js': '/severity.js',
     '@typo3/visual-editor/': '/visual-editor/',
   },
 };
@@ -49,6 +51,14 @@ const imageBelowHeader = `
     <p>Hero</p>
   </ve-content-element>`;
 
+// the delete button removes the element from its content area, like on a page
+const elementInContentArea = `
+  <ve-content-area id="area" colPos="0" columnName="Main">
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord style="display: block; margin: 50px;">
+      <p>Text</p>
+    </ve-content-element>
+  </ve-content-area>`;
+
 /**
  * @param {string} body
  * @returns {string}
@@ -68,6 +78,29 @@ function pageHtml(body) {
 
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
+
+// the modal of the TYPO3 backend is not part of the test: a plain element with the same API takes its place
+const modalSource = `export default {
+  confirm(title, content, severity, buttons) {
+    const modal = document.createElement('div');
+    modal.className = 'test-modal';
+    modal.dataset.title = title;
+    modal.dataset.severity = severity;
+    modal.append(Object.assign(document.createElement('p'), {textContent: content}));
+    modal.hideModal = () => {
+      modal.remove();
+      modal.dispatchEvent(new Event('typo3-modal-hidden'));
+    };
+    for (const button of buttons) {
+      const element = Object.assign(document.createElement('button'), {textContent: button.text, className: button.btnClass});
+      element.addEventListener('click', (event) => button.trigger(event, modal));
+      modal.append(element);
+    }
+    document.body.append(modal);
+    return modal;
+  },
+};`;
+const severitySource = 'export default {warning: 1};';
 
 // at a scale of 125 %, one CSS pixel covers 1.25 pixels of the screen, and 0.4px is not on a pixel of the screen
 const textAtFractionalPosition = `
@@ -119,6 +152,12 @@ async function resolvePath(path, body) {
   }
   if (path === '/lit-helper.js') {
     return {contentType: 'text/javascript', body: litHelperSource};
+  }
+  if (path === '/modal.js') {
+    return {contentType: 'text/javascript', body: modalSource};
+  }
+  if (path === '/severity.js') {
+    return {contentType: 'text/javascript', body: severitySource};
   }
   if (path.startsWith('/visual-editor/')) {
     // modules of this extension are imported without file extension
@@ -393,7 +432,7 @@ test('ve-content-element draws all edges of its frame with the same width on a d
   await page.close();
 });
 
-test('ve-content-element puts its frame on the pixels of the spotlight cut-out on a display with a scale of 125 %', async () => {
+test('ve-content-element puts its frame on the pixels of the spotlight cut-outs on a display with a scale of 125 %', async () => {
   const page = await openScaledPage(textAtFractionalPosition);
   await page.evaluate(async () => {
     const spotlight = await import('@typo3/visual-editor/Frontend/spotlight-overlay');
@@ -401,37 +440,47 @@ test('ve-content-element puts its frame on the pixels of the spotlight cut-out o
   });
 
   await page.hover('#text');
-  // the cut-out of the action bar has rounded corners and is a path, the cut-out of the field is a rect
-  const {frame, cutOut} = await page.evaluate(async () => {
+  const {frame, frameCutOut, fieldCutOut} = await page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const scale = window.devicePixelRatio;
     const onScreen = value => Math.round(value * scale * 100) / 100;
     const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
-    const hole = document.querySelector('#spotlightOverlay mask rect[rx]');
-    const x = Number(hole.getAttribute('x')) - window.scrollX;
-    const y = Number(hole.getAttribute('y')) - window.scrollY;
+    // the cut-outs of the field, the frame and the action bar, the frame has the largest
+    const holes = Array.from(document.querySelectorAll('#spotlightOverlay mask g > *'), (hole) => {
+      const box = hole.getBBox();
+      const x = box.x - window.scrollX;
+      const y = box.y - window.scrollY;
+      return [x, y, x + box.width, y + box.height].map(onScreen);
+    }).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]));
+    const field = document.getElementById('text').getBoundingClientRect();
     return {
       frame: [frame.left, frame.top, frame.right, frame.bottom].map(onScreen),
-      cutOut: [x, y, x + Number(hole.getAttribute('width')), y + Number(hole.getAttribute('height'))].map(onScreen),
+      frameCutOut: holes[0],
+      fieldCutOut: holes.slice(1).find(hole => hole[0] < onScreen(field.left) && hole[2] > onScreen(field.right) && hole[1] < onScreen(field.top)),
     };
   });
 
   // the browser stores a position in steps of 1/64 CSS pixel
   const tolerance = 0.05;
   for (const [index, edge] of frame.entries()) {
-    assert.ok(Math.abs(edge - cutOut[index]) < tolerance, `frame ${frame} and cut-out ${cutOut} are not on the same pixels`);
+    assert.ok(Math.abs(edge - frameCutOut[index]) < tolerance, `frame ${frame} and its cut-out ${frameCutOut} are not on the same pixels`);
     assert.ok(Math.abs(edge - Math.round(edge)) < tolerance, `frame ${frame} is not on whole pixels of the screen`);
   }
+  // the cut-out of the field sticks out of the element on the left and on the right, and the frame covers it
+  assert.ok(Math.abs(fieldCutOut[0] - frame[0]) < tolerance, `field cut-out ${fieldCutOut} does not start on the left edge of the frame ${frame}`);
+  assert.ok(Math.abs(fieldCutOut[2] - frame[2]) < tolerance, `field cut-out ${fieldCutOut} does not end on the right edge of the frame ${frame}`);
+  assert.ok(fieldCutOut[1] > frame[1] - tolerance && fieldCutOut[3] < frame[3] + tolerance, `field cut-out ${fieldCutOut} is not inside the frame ${frame}`);
   await page.close();
 });
 
 test('ve-content-element casts no shadow of its action bar over the content element', async () => {
-  const page = await openPage();
+  // the frame starts at the top of the element, so the padding keeps an empty space below the action bar
+  const page = await openPage(textAndImage.replace('margin: 50px;', 'margin: 50px; padding-top: 20px;'));
 
   await page.hover('#image');
-  // below the frame line under the action bar, in the space between the frame and the image
+  // below the frame line under the action bar, in the empty space of the content element
   const bar = await page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
@@ -523,7 +572,7 @@ test('a site changes the overlay of a hidden content element with custom propert
   await page.close();
 });
 
-// the frame hugs the field, so it is smaller than the content element
+// the field is smaller than the content element, which has parts without fields
 const hiddenElementWithField = `
   <ve-content-element id="element" table="tt_content" uid="1" elementName="Text" canModifyRecord isHidden style="display: block; margin: 50px; padding: 30px 0;">
     <ve-editable-text id="text" style="display: block; width: 300px;">Text of the content element</ve-editable-text>
@@ -639,23 +688,374 @@ test('ve-content-element shows the badge of a hidden content element again when 
   await page.close();
 });
 
-test('ve-content-element puts the frame and the stripes of a hidden content element also over its parts without fields', async () => {
-  const page = await openPage(hiddenElementWithField);
+// the website shows no part of a hidden element, and a visible element has the same frame
+for (const [state, body] of [['hidden', hiddenElementWithField], ['visible', hiddenElementWithField.replace(' isHidden', '')]]) {
+  test(`ve-content-element puts the frame of a ${state} content element also over its parts without fields`, async () => {
+    const page = await openPage(body);
 
-  // on the website, the full element is not shown, also the paragraph that is not editable
+    await page.hover('#text');
+    const covers = await page.evaluate(async () => {
+      const element = document.getElementById('element');
+      await element.updateComplete;
+      const host = element.getBoundingClientRect();
+      const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
+      const field = document.getElementById('text').getBoundingClientRect();
+      return {
+        host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
+        field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+      };
+    });
+
+    assert.deepEqual(covers, {host: true, field: true});
+    await page.close();
+  });
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} id
+ * @returns {Promise<{top: number, bottom: number}>} the action bar of the content element on the screen
+ */
+async function getActionBar(page, id = 'element') {
+  return page.evaluate(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = element.shadowRoot.querySelector('.action-bar').getBoundingClientRect();
+    return {top: rect.top, bottom: rect.bottom};
+  }, id);
+}
+
+// like a hero at the top of the page, with a header of the site over it
+const elementAtTopOfPage = `
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Hero" canModifyRecord style="display: block; height: 400px; padding-top: 150px; box-sizing: border-box;">
+    <ve-editable-text id="text" style="display: block;">Hero</ve-editable-text>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element keeps its action bar on the page when it is at the top of the page', async () => {
+  const page = await openPage(elementAtTopOfPage);
+
   await page.hover('#text');
-  const covers = await page.evaluate(async () => {
+
+  assert.ok((await getActionBar(page)).top >= 0, 'the action bar is above the page');
+  await page.close();
+});
+
+// like a long section, of which only the bottom is in the viewport
+const tallElement = `
+  <div style="height: 100px;"></div>
+  <ve-content-element id="element" table="tt_content" uid="1" elementName="Section" canModifyRecord style="display: block; height: 2000px; padding-top: 1500px; box-sizing: border-box;">
+    <ve-editable-text id="text" style="display: block;">Text at the bottom</ve-editable-text>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element keeps its action bar at the top of the viewport while the top of its frame is above the viewport', async () => {
+  const page = await openPage(tallElement);
+  await page.evaluate(() => window.scrollTo(0, 1400));
+
+  await page.hover('#text');
+  const before = await getActionBar(page);
+  await page.mouse.wheel(0, 100);
+  await page.waitForFunction(() => window.scrollY === 1500);
+  const after = await getActionBar(page);
+
+  assert.deepEqual([Math.round(before.top), Math.round(after.top)], [0, 0]);
+  await page.close();
+});
+
+const nestedElements = `
+  <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>
+    <ve-content-element id="child" table="tt_content" uid="2" elementName="Child" canModifyRecord style="display: block; margin-top: 30px; padding: 30px;">
+      <ve-editable-text id="childText" style="display: block;">Child</ve-editable-text>
+      <p>Not editable</p>
+    </ve-content-element>
+  </ve-content-element>`;
+
+test('ve-content-element cuts only the frame of the innermost content element under the mouse out of the spotlight', async () => {
+  const page = await openPage(nestedElements);
+
+  await page.hover('#childText');
+  const cutOut = await page.evaluate(async () => Promise.all(['parent', 'child'].map(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    return element.shadowRoot.querySelector('.frame')?.hasAttribute('data-ve-cutout');
+  })));
+
+  // the container has a frame as well, but the spotlight still dims its other parts
+  assert.deepEqual(cutOut, [false, true]);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{frame: number[], host: number[], field: number[]}>} left, top, right and bottom of each
+ */
+async function getFrameHostAndField(page) {
+  return page.evaluate(async () => {
     const element = document.getElementById('element');
     await element.updateComplete;
-    const host = element.getBoundingClientRect();
-    const frame = element.shadowRoot.querySelector('.frame').getBoundingClientRect();
-    const field = document.getElementById('text').getBoundingClientRect();
+    const edges = rect => [rect.left, rect.top, rect.right, rect.bottom].map(value => Math.round(value));
     return {
-      host: frame.top <= host.top && frame.left <= host.left && frame.right >= host.right && frame.bottom >= host.bottom,
-      field: frame.top <= field.top && frame.left <= field.left && frame.right >= field.right && frame.bottom >= field.bottom,
+      frame: edges(element.shadowRoot.querySelector('.frame').getBoundingClientRect()),
+      host: edges(element.getBoundingClientRect()),
+      field: edges(document.getElementById('text').getBoundingClientRect()),
     };
   });
+}
 
-  assert.deepEqual(covers, {host: true, field: true});
+test('ve-content-element puts its frame around its fields when the element has no height', async () => {
+  // the floats do not give the element a height
+  const page = await openPage(`
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Floats" canModifyRecord style="display: block; margin: 50px;">
+      <ve-editable-text id="text" style="display: block; float: left; width: 200px;">Float</ve-editable-text>
+      <p style="float: left; margin: 0;">Not editable</p>
+    </ve-content-element>`);
+
+  await page.hover('#text');
+  const {frame, field} = await getFrameHostAndField(page);
+
+  assert.deepEqual(frame, [field[0] - 8, field[1] - 8, frame[2], field[3] + 8]);
   await page.close();
+});
+
+test('ve-content-element puts its frame on the border of the element', async () => {
+  const page = await openPage(`
+    <ve-content-element id="element" table="tt_content" uid="1" elementName="Card" canModifyRecord style="display: block; margin: 50px; padding: 20px; border: 10px solid gray;">
+      <ve-editable-text id="text" style="display: block;">Card</ve-editable-text>
+      <p>Not editable</p>
+    </ve-content-element>`);
+
+  await page.hover('#text');
+  const {frame, host} = await getFrameHostAndField(page);
+
+  assert.deepEqual(frame, host);
+  await page.close();
+});
+
+/**
+ * Clicks the delete button of the content element and returns the question of the modal.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{title: string, severity: string, content: string, buttons: string[], hasBrowserDialog: () => boolean, errors: string[]}>}
+ */
+async function clickDelete(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let browserDialogs = 0;
+  page.on('dialog', async (dialog) => {
+    browserDialogs++;
+    await dialog.dismiss();
+  });
+  await page.locator('#element').hover();
+  await page.getByRole('button', {name: 'frontend.deleteContentElement'}).click();
+  await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
+  const question = await page.evaluate(() => {
+    const modal = document.querySelector('.test-modal');
+    if (!modal) {
+      return {title: '', severity: '', content: '', buttons: []};
+    }
+    return {
+      title: modal.dataset.title,
+      severity: modal.dataset.severity,
+      content: modal.querySelector('p').textContent,
+      buttons: [...modal.querySelectorAll('button')].map(button => `${button.textContent} ${button.className}`),
+    };
+  });
+  return {...question, hasBrowserDialog: () => browserDialogs > 0, errors};
+}
+
+test('ve-content-element asks in a modal of the TYPO3 backend before it deletes itself', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const question = await clickDelete(page);
+
+    assert.equal(question.hasBrowserDialog(), false);
+    assert.deepEqual(
+      {title: question.title, severity: question.severity, content: question.content, buttons: question.buttons},
+      {
+        title: 'frontend.deleteContentElement',
+        severity: '1',
+        content: 'frontend.confirmDelete',
+        buttons: ['frontend.confirmDelete.cancel btn-default', 'frontend.confirmDelete.delete btn-warning'],
+      },
+    );
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(question.errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element stays when the editor cancels the modal of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await clickDelete(page);
+    await page.getByRole('button', {name: 'frontend.confirmDelete.cancel'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element stays when the editor closes the modal of the delete button without a button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await clickDelete(page);
+    // for example with the escape key or the close button of the modal
+    await page.evaluate(() => document.querySelector('.test-modal').hideModal());
+    await page.waitForTimeout(100);
+
+    assert.equal(await page.locator('#element').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element removes itself when the editor confirms the modal of the delete button', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await clickDelete(page);
+    await page.getByRole('button', {name: 'frontend.confirmDelete.delete'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.equal(await page.locator('#element').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+/**
+ * Drops a content element on the drop zone below the element with the Ctrl key, which copies it.
+ *
+ * @param {import('playwright').Page} page
+ * @param {boolean} withChanges whether the page has unsaved changes, which are saved together with the copy
+ * @returns {Promise<{title: string, severity: string, content: string, buttons: string[], hasBrowserDialog: () => boolean, errors: string[]}>}
+ */
+async function dropCopy(page, withChanges) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let browserDialogs = 0;
+  page.on('dialog', async (dialog) => {
+    browserDialogs++;
+    await dialog.dismiss();
+  });
+  await page.evaluate(async (withChanges) => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    if (withChanges) {
+      dataHandlerStore.setInitialData('tt_content', 1, 'header', 'Text');
+      dataHandlerStore.setData('tt_content', 1, 'header', 'Changed text');
+    }
+    // ve-content-element renders the drop zone, the page loads its component
+    await import('@typo3/visual-editor/Frontend/components/ve-drop-zone');
+    await customElements.whenDefined('ve-drop-zone');
+    const element = document.getElementById('element');
+    await element.updateComplete;
+    const dropZone = element.shadowRoot.querySelector('ve-drop-zone');
+    await dropZone.updateComplete;
+    const event = new DragEvent('drop', {bubbles: true, cancelable: true, composed: true});
+    // a script cannot start a real drag, and the browser keeps the drop effect of a DataTransfer of a script at "none":
+    // the event gets what the drop zone sets on dragover while the Ctrl key is pressed
+    const data = JSON.stringify({table: 'tt_content', uid: 2});
+    Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types: ['text/ve-drag'], getData: type => (type === 'text/ve-drag' ? data : '')}});
+    dropZone.shadowRoot.querySelector('div').dispatchEvent(event);
+  }, withChanges);
+  await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
+  const question = await page.evaluate(() => {
+    const modal = document.querySelector('.test-modal');
+    if (!modal) {
+      return {title: '', severity: '', content: '', buttons: []};
+    }
+    return {
+      title: modal.dataset.title,
+      severity: modal.dataset.severity,
+      content: modal.querySelector('p').textContent,
+      buttons: [...modal.querySelectorAll('button')].map(button => `${button.textContent} ${button.className}`),
+    };
+  });
+  return {...question, hasBrowserDialog: () => browserDialogs > 0, errors};
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>} the actions of the commands of the data handler, e.g. ['copy']
+ */
+async function getCommandActions(page) {
+  return page.evaluate(async () => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    return dataHandlerStore.cmdArray.flatMap(cmd => Object.values(cmd).flatMap(byUid => Object.values(byUid).flatMap(actions => Object.keys(actions))));
+  });
+}
+
+test('ve-drop-zone asks in a modal of the TYPO3 backend before it copies a content element', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const question = await dropCopy(page, false);
+
+    assert.equal(question.hasBrowserDialog(), false);
+    assert.deepEqual(
+      {title: question.title, severity: question.severity, content: question.content, buttons: question.buttons},
+      {
+        title: 'frontend.copyContentElement',
+        severity: '1',
+        content: 'frontend.confirmCopy',
+        buttons: ['frontend.confirmCopy.cancel btn-default', 'frontend.confirmCopy.copy btn-warning'],
+      },
+    );
+    assert.deepEqual(question.errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone asks to save all changes before it copies a content element of a page with changes', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const question = await dropCopy(page, true);
+
+    assert.deepEqual(
+      {content: question.content, buttons: question.buttons},
+      {
+        content: 'frontend.confirmCopy.saveAll',
+        buttons: ['frontend.confirmCopy.cancel btn-default', 'frontend.confirmCopy.saveAndCopy btn-warning'],
+      },
+    );
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone does not copy when the editor cancels the modal', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    const {errors} = await dropCopy(page, false);
+    await page.getByRole('button', {name: 'frontend.confirmCopy.cancel'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.deepEqual(await getCommandActions(page), []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-drop-zone copies the content element when the editor confirms the modal', async () => {
+  const page = await openPage(elementInContentArea);
+  try {
+    await dropCopy(page, false);
+    await page.getByRole('button', {name: 'frontend.confirmCopy.copy'}).click();
+
+    assert.equal(await page.locator('.test-modal').count(), 0);
+    assert.deepEqual(await getCommandActions(page), ['copy']);
+  } finally {
+    await page.close();
+  }
 });
