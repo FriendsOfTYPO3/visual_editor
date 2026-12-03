@@ -93,8 +93,8 @@ export class VeContentArea extends LitElement {
     const addButton = html`
       <div class="center">
         <ve-iframe-popup title="${label}" src="${newContentUrl}" type="ajax">
-          <ve-icon name="actions-document-add" width="2em"></ve-icon>
-          ${label}
+          <ve-icon name="actions-plus" width="16px"></ve-icon>
+          ${lll('frontend.createNewContent')}
         </ve-iframe-popup>
       </div>`;
     const allowNew = window.veInfo.allowNewContent && !columnHasChild;

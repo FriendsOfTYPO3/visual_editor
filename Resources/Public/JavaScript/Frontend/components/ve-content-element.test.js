@@ -1109,3 +1109,36 @@ test('ve-content-element changes the label of its visibility button after a clic
     await page.close();
   }
 });
+
+// a column without content elements, where the editor creates the first one
+const emptyColumn = `
+  <div style="margin: 50px; width: 400px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1"></ve-content-area>
+  </div>`;
+
+test('ve-content-area shows a button like the backend to create new content in an empty column', async () => {
+  const page = await openPage(emptyColumn);
+  await page.evaluate(async () => {
+    Object.assign(window.veInfo, {allowNewContent: true, newContentUrl: '/new/__COL_POS__'});
+    await Promise.all([
+      import('@typo3/visual-editor/Frontend/components/ve-content-area'),
+      import('@typo3/visual-editor/Frontend/components/ve-iframe-popup'),
+      import('@typo3/visual-editor/Frontend/components/ve-icon'),
+    ]);
+  });
+
+  // the column is in the name for screen readers and in the title of the wizard
+  const button = page.getByRole('button', {name: 'frontend.addContentElement Main'});
+  const look = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      text: element.getRootNode().host.textContent.trim(),
+      background: style.backgroundColor,
+      border: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
+    };
+  });
+
+  // the colors of the default button of the backend, from editable.css
+  assert.deepEqual(look, {text: 'frontend.createNewContent', background: 'rgb(247, 247, 248)', border: '1px solid rgb(175, 173, 184)'});
+  await page.close();
+});

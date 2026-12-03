@@ -109,6 +109,9 @@
             <trans-unit id="frontend.addContentElement">
                 <target>Neuen Inhalt erstellen in</target>
             </trans-unit>
+            <trans-unit id="frontend.createNewContent">
+                <target>Neuen Inhalt erstellen</target>
+            </trans-unit>
             <trans-unit id="frontend.after">
                 <target>nach</target>
             </trans-unit>
