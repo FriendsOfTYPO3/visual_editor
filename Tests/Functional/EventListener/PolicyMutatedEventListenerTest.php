@@ -128,7 +128,7 @@ final class PolicyMutatedEventListenerTest extends FunctionalTestCase
                 . "style-src 'self' 'unsafe-inline' 'report-sample'; "
                 . "style-src-attr 'unsafe-hashes' 'unsafe-inline' 'report-sample'; "
                 . "frame-ancestors 'self'; "
-                . 'trusted-types lit-html; '
+                . 'trusted-types lit-html ckeditor5; '
                 . "script-src-elem 'self' 'nonce-{nonce}' " . self::SCRIPT_HASH . " 'sha256-{collected}' 'report-sample'; "
                 . "img-src 'self' data:; "
                 . "font-src 'self'; "

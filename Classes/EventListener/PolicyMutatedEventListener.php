@@ -85,7 +85,8 @@ final readonly class PolicyMutatedEventListener
         $policy = $this->allow($policy, Directive::FontSrc, SourceKeyword::self);
         $policy = $this->allow($policy, Directive::ConnectSrc, SourceKeyword::self);
         $policy = $this->allow($policy, Directive::FrameAncestors, SourceKeyword::self);
-        $policy = $this->allow($policy, Directive::TrustedTypes, new RawValue('lit-html'));
+        // the names of the Trusted Types policies that Lit and CKEditor 5 create
+        $policy = $this->allow($policy, Directive::TrustedTypes, new RawValue('lit-html'), new RawValue('ckeditor5'));
         $policy = $policy->remove(Directive::RequireTrustedTypesFor);
         $policy = $policy->remove(Directive::Sandbox);
 
