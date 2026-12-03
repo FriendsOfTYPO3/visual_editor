@@ -6,6 +6,7 @@ import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messagi
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {flipInsertBefore} from '@typo3/visual-editor/Frontend/flip-insert-before';
 import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handler-store';
+import {confirmInModal} from '@typo3/visual-editor/Frontend/confirm-in-modal';
 import {autoNoOverlap, calculateAllDebounced} from '@typo3/visual-editor/Frontend/auto-no-overlap';
 import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
 
@@ -203,10 +204,14 @@ export class VeDropZone extends LitElement {
     if (event.dataTransfer.dropEffect === 'copy') {
       // For copy we ask the user and if confirmed we do an immediate call useDataHandler
       // if not, we do nothing
-      const question = dataHandlerStore.changesCount > 0 ? lll('frontend.confirmCopy.saveAll') : lll('frontend.confirmCopy');
-      // TODO use modal dialog from core
-      const confirmCopy = confirm(question);
-      if (!confirmCopy) {
+      const hasChanges = dataHandlerStore.changesCount > 0;
+      const isConfirmed = await confirmInModal(
+        lll('frontend.copyContentElement'),
+        hasChanges ? lll('frontend.confirmCopy.saveAll') : lll('frontend.confirmCopy'),
+        hasChanges ? lll('frontend.confirmCopy.saveAndCopy') : lll('frontend.confirmCopy.copy'),
+        lll('frontend.confirmCopy.cancel'),
+      );
+      if (!isConfirmed) {
         return;
       }
 
