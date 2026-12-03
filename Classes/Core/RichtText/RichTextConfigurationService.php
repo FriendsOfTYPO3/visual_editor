@@ -65,6 +65,14 @@ readonly class RichTextConfigurationService
             $configuration['placeholder'] = $richTextConfigurationServiceDto->placeholder;
         }
 
+        foreach (['importModules', 'removeImportModules'] as $key) {
+            foreach ($configuration[$key] ?? [] as $index => $module) {
+                if (is_string($module)) {
+                    $configuration[$key][$index] = ['module' => $module, 'exports' => ['default']];
+                }
+            }
+        }
+
         return $configuration;
     }
 
@@ -110,9 +118,7 @@ readonly class RichTextConfigurationService
         $configuration = $this->replaceAbsolutePathsToRelativeResourcesPath($configuration);
 
         // unless explicitly set, the debug mode is enabled in development context
-        if (!isset($configuration['debug'])) {
-            $configuration['debug'] = ($GLOBALS['TYPO3_CONF_VARS']['BE']['debug'] ?? false) && Environment::getContext()->isDevelopment();
-        }
+        $configuration['debug'] ??= ($GLOBALS['TYPO3_CONF_VARS']['BE']['debug'] ?? false) && Environment::getContext()->isDevelopment();
 
         return $this->eventDispatcher
             ->dispatch(new AfterPrepareConfigurationForEditorEvent($configuration, $richTextConfigurationServiceDto->getData()))->getConfiguration();

@@ -8,6 +8,7 @@ import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handle
 import {showEmptyActive} from '@typo3/visual-editor/Shared/local-stores';
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
+import {handleLinkAroundEditable} from '@typo3/visual-editor/Frontend/link-around-editable';
 
 /**
  * Styles are in editable.css
@@ -49,6 +50,7 @@ export class VeEditableRichText extends LitElement {
     this.onEditableBlur = this.#onEditableBlur.bind(this);
     this.editableElement = null;
     this.unsubscribeSyncEditableFieldFocus = null;
+    this.removeLinkHandling = null;
   }
 
   connectedCallback() {
@@ -59,6 +61,7 @@ export class VeEditableRichText extends LitElement {
     }
     this.empty = this.value === '';
 
+    this.removeLinkHandling = handleLinkAroundEditable(this);
     dataHandlerStore.addEventListener('change', this.onDataHandlerChange);
     showEmptyActive.addEventListener('change', this.onShowEmptyChange);
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
@@ -66,6 +69,8 @@ export class VeEditableRichText extends LitElement {
   }
 
   disconnectedCallback() {
+    this.removeLinkHandling?.();
+    this.removeLinkHandling = null;
     dataHandlerStore.removeEventListener('change', this.onDataHandlerChange);
     showEmptyActive.removeEventListener('change', this.onShowEmptyChange);
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
@@ -134,9 +139,9 @@ export class VeEditableRichText extends LitElement {
     }
 
     this.changed = dataHandlerStore.hasChangedData(this.table, this.uid, this.field);
-    const storedValue = dataHandlerStore.data[this.table]?.[this.uid]?.[this.field] ?? undefined;
-    if (storedValue?.trim() !== this.editor?.getData({skipListItemIds: true})?.trim()) {
-      this.value = storedValue ?? this.value;
+    const newValue = dataHandlerStore.data[this.table]?.[this.uid]?.[this.field] ?? this.value;
+    if (newValue?.trim() !== this.editor?.getData({skipListItemIds: true})?.trim()) {
+      this.value = newValue ?? this.value;
       this.empty = this.value === '';
       this.editor?.setData(this.value);
     }
