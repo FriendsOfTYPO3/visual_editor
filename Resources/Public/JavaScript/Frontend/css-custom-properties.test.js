@@ -131,6 +131,13 @@ test('the edit cues use the accent color of the backend theme', async () => {
   await page.close();
 });
 
+test('containers keep their own default color in the backend, as the backend theme has no color for them', async () => {
+  const {page, frame} = await openPage();
+
+  assert.equal(await getProperty(frame, 'probe', '--ve-container-accent'), '#c2410c');
+  await page.close();
+});
+
 test('a site changes the accent color with its own CSS, also when the backend theme sets it', async () => {
   const {page, frame} = await openPage({siteCss: ':root {--ve-accent: rgb(200, 0, 0);}'});
 

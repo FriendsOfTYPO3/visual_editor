@@ -588,6 +588,8 @@ export class VeContentElement extends LitElement {
     }
     // hide the whole element when "Show hidden" is off and this element is hidden
     this.classList.toggle('ve-hidden', this.hideBecauseHidden);
+    // editable.css shows the columns of an active container
+    this.classList.toggle('ve-active', this.isHovered || this.isFocusVisibleWithin);
   }
 
   render() {
@@ -770,7 +772,7 @@ export class VeContentElement extends LitElement {
          A border and not a padding: at a scale such as 125 %, the browser rounds each edge of a padding in a different way,
          but it gives each edge of a border the same width. */
       border: 1px solid transparent;
-      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
+      background: repeating-linear-gradient(in srgb 45deg, var(--_ve-frame-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
       mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
       mask-composite: exclude;
       border-radius: var(--_ve-frame-radius);
@@ -790,6 +792,7 @@ export class VeContentElement extends LitElement {
       backdrop-filter: blur(8px);
       color: var(--ve-button-color);
       border: 0;
+      box-shadow: var(--_ve-action-bar-stripe);
       padding: 3px 4px;
       /* as round as the buttons of the backend, the bottom edge sits on the frame */
       border-radius: var(--ve-button-radius) var(--ve-button-radius) 0 0;

@@ -43,6 +43,7 @@ This extension provides visual editing features for content elements in TYPO3 CM
 - 👻 **Showing empty fields:** use "show empty" when editable but currently empty fields are hard to see.
 - 🌐 **Multi language edits:** available with TYPO3 v14. Use the "Multi language" view to compare translations side by side, edit visible fields in each preview, and save pending changes together.
 - ↔️ **Moving content:** drag content elements by their handle. Hold Ctrl while dropping to copy instead of moving.
+- 🧩 **Containers:** a content element with columns (e.g. EXT:container) has an orange frame and an orange stripe on its action bar. While the mouse pointer or the focus is in it, its columns show a dashed outline and their name.
 - ✍️ **Editing special text characters:** type `&shy;` for a soft hyphen and `&nbsp;` for a non-breaking space. Entity-like text that starts with `&`, such as `&nbsp;`, is shown with `&amp;` while editing so it stays literal text.
 
 ## Template Integration
@@ -349,7 +350,8 @@ They use CSS custom properties. Set these properties in the CSS of your site to 
 | Custom property              | Default        | From the backend theme | Changes                                                                      |
 |------------------------------|----------------|------------------------|------------------------------------------------------------------------------|
 | `--ve-accent`                | `#5432fe`      | primary color          | the rings, the frame of a content element, the focus and the tint of a field |
-| `--ve-halo`                  | `#fff`         | –                      | the light line under the dashes and around a focused field                   |
+| `--ve-container-accent`      | `#c2410c`      | –                      | the frame and the action bar stripe of a container, the columns in it        |
+| `--ve-halo`                  | `#fff`         | –                      | the light line under the dashes, around a focused field, the column names    |
 | `--ve-success`               | `#3b9e3b`      | success color          | the tint and the bar on the left of a changed field                          |
 | `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar of a content element                        |
 | `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar                                     |

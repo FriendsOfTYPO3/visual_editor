@@ -67,7 +67,7 @@ function pageHtml(body) {
   return `<!doctype html>
 <html lang="en">
 <head>
-  <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__'};</script>
+  <script>window.veInfo = {languageId: 0, allowedOrigins: [], editContentUrl: '/edit/__TABLE__/__UID__', newContentUrl: '/new'};</script>
   <script type="importmap">${JSON.stringify(importMap)}</script>
   <style>${editableCss}</style>
   <style>body {margin: 0;}</style>
@@ -787,6 +787,109 @@ test('ve-content-element cuts only the frame of the innermost content element un
 
   // the container has a frame as well, but the spotlight still dims its other parts
   assert.deepEqual(cutOut, [false, true]);
+  await page.close();
+});
+
+// a container (EXT:container) with a column, and a container in that column with a column of its own
+const nestedContainers = `
+  <ve-content-element id="outer" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <p id="outerText">Outer container</p>
+    <div>
+      <ve-content-area id="outerColumn" colPos="200" columnName="Main" tx_container_parent="1">
+        <ve-content-element id="inner" table="tt_content" uid="2" elementName="Container" canModifyRecord style="display: block; padding: 30px;">
+          <p>Inner container</p>
+          <div>
+            <ve-content-area id="innerColumn" colPos="200" columnName="Side" tx_container_parent="2">
+              <ve-content-element id="child" table="tt_content" uid="3" elementName="Text" canModifyRecord style="display: block;">
+                <p id="childText">Text</p>
+                <p>More text</p>
+              </ve-content-element>
+            </ve-content-area>
+          </div>
+        </ve-content-element>
+      </ve-content-area>
+    </div>
+  </ve-content-element>`;
+
+/**
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageWithContentAreas(body) {
+  const page = await openPage(body);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-content-area'));
+  return page;
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>} the visibility of the outer and of the inner column
+ */
+async function getColumnVisibility(page) {
+  return page.evaluate(async () => {
+    await Promise.all(['outer', 'inner'].map(id => document.getElementById(id).updateComplete));
+    return Promise.all(['outerColumn', 'innerColumn'].map(async (id) => {
+      const area = document.getElementById(id);
+      await area.updateComplete;
+      return getComputedStyle(area.shadowRoot.querySelector('.column')).visibility;
+    }));
+  });
+}
+
+test('ve-content-element draws the frame of a container in the color for containers', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+
+  await page.hover('#childText');
+  const colors = await page.evaluate(async () => Promise.all(['outer', 'inner', 'child'].map(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.frame')).backgroundImage.match(/rgb\([^)]*\)/)[0];
+  })));
+
+  // --ve-container-accent for the containers, --ve-accent for the text
+  assert.deepEqual(colors, ['rgb(194, 65, 12)', 'rgb(194, 65, 12)', 'rgb(84, 50, 254)']);
+  await page.close();
+});
+
+test('ve-content-element shows the columns of a container under the mouse, but not the columns of a container in it', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+
+  await page.hover('#outerText');
+
+  assert.deepEqual(await getColumnVisibility(page), ['visible', 'hidden']);
+  await page.close();
+});
+
+test('ve-content-element shows the columns of all containers around the content element under the mouse', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+
+  await page.hover('#childText');
+
+  assert.deepEqual(await getColumnVisibility(page), ['visible', 'visible']);
+  await page.close();
+});
+
+test('ve-content-element hides the columns of a container when the mouse leaves', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+
+  await page.hover('#childText');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getColumnVisibility(page), ['hidden', 'hidden']);
+  await page.close();
+});
+
+test('ve-content-area shows the name of a column of a container, and no column on the page', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div><ve-content-area id="pageColumn" colPos="0" columnName="Main"></ve-content-area></div>'));
+
+  const columns = await page.evaluate(async () => Promise.all(['outerColumn', 'pageColumn'].map(async (id) => {
+    const area = document.getElementById(id);
+    await area.updateComplete;
+    return area.shadowRoot.querySelector('.column-name')?.textContent ?? null;
+  })));
+
+  assert.deepEqual(columns, ['Main', null]);
   await page.close();
 });
 
