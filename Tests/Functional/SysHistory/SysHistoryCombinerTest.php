@@ -293,6 +293,24 @@ final class SysHistoryCombinerTest extends FunctionalTestCase
         self::assertSame([[self::START, ['header' => ['A', 'A2']]]], $this->tstampsAndChanges(1));
     }
 
+    #[Test]
+    public function aFailureWhileCombiningKeepsTheHistoryAndTheSaveSucceeds(): void
+    {
+        $this->saveHeader(self::START, 1, 'A1');
+        $this->insertVisualEditorEntry(self::START + 5, 2, '{invalid json');
+
+        $response = $this->save(self::START + 10, ['tt_content' => [1 => ['header' => 'A2'], 2 => ['header' => 'B1']]]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['success' => true], json_decode((string)$response->getBody(), true));
+        self::assertSame([
+            [self::START, ['header' => ['A', 'A1']]],
+            [self::START + 10, ['header' => ['A1', 'A2']]],
+        ], $this->tstampsAndChanges(1));
+        self::assertSame('A2', $this->getConnectionPool()->getConnectionForTable('tt_content')
+            ->select(['header'], 'tt_content', ['uid' => 1])->fetchOne());
+    }
+
     private function logIn(int $userId, int $workspace = 0): void
     {
         // The session of the backend user is only valid with the real time.

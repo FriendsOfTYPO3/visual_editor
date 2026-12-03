@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\VisualEditor\SysHistory;
 
+use Closure;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
@@ -20,6 +21,21 @@ final readonly class SysHistoryRepository
     public function __construct(
         private ConnectionPool $connectionPool,
     ) {
+    }
+
+    /**
+     * sys_history and sys_log can use different database connections. Then the transaction of sys_log ends first.
+     * If the transaction of sys_history fails after that, the log entries link to the oldest entry of the chain,
+     * which then still exists.
+     *
+     * @param Closure(): void $callback
+     */
+    public function transactional(Closure $callback): void
+    {
+        $logConnection = $this->connectionPool->getConnectionForTable('sys_log');
+        $this->connectionPool->getConnectionForTable('sys_history')->transactional(
+            static fn() => $logConnection->transactional($callback)
+        );
     }
 
     /**

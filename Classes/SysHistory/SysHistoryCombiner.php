@@ -66,12 +66,14 @@ final readonly class SysHistoryCombiner
 
         $userId = (int)$this->context->getPropertyFromAspect('backend.user', 'id', 0);
         $since = (int)$this->context->getPropertyFromAspect('date', 'timestamp') - self::WINDOW_IN_SECONDS;
-        $newHistoryUids = [];
-        foreach ($this->findChains($this->sysHistoryRepository->findEntries($records, $workspace, $since), $userId) as $chain) {
-            $newHistoryUids += $this->combineChain($chain);
-        }
+        $this->sysHistoryRepository->transactional(function () use ($records, $userId, $workspace, $since): void {
+            $newHistoryUids = [];
+            foreach ($this->findChains($this->sysHistoryRepository->findEntries($records, $workspace, $since), $userId) as $chain) {
+                $newHistoryUids += $this->combineChain($chain);
+            }
 
-        $this->sysHistoryRepository->relinkLogEntries($records, $userId, $workspace, $since, $newHistoryUids);
+            $this->sysHistoryRepository->relinkLogEntries($records, $userId, $workspace, $since, $newHistoryUids);
+        });
     }
 
     /**

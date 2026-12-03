@@ -6,7 +6,9 @@ namespace TYPO3\CMS\VisualEditor\Backend\Controller;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Throwable;
 use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Core\Crypto\Random;
 use TYPO3\CMS\Core\DataHandling\Model\CorrelationId;
@@ -25,6 +27,7 @@ final readonly class PersistenceController
         private DataHandlerService $dataHandlerService,
         private SysHistoryCombiner $sysHistoryCombiner,
         private Random $randomGenerator,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -57,7 +60,11 @@ final readonly class PersistenceController
             $errorLog = [...$errorLog, ...$this->dataHandlerService->run([], $cmd, $correlationId)];
         }
 
-        $this->sysHistoryCombiner->combine($data, $cmdArray);
+        try {
+            $this->sysHistoryCombiner->combine($data, $cmdArray);
+        } catch (Throwable $throwable) {
+            $this->logger->error('Could not combine the sys_history entries of the save', ['exception' => $throwable]);
+        }
 
         if ($errorLog) {
             return new JsonResponse(['success' => false, 'errorLog' => $errorLog], 500);
