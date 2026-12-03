@@ -23,6 +23,20 @@ const BADGE_NEAR_DISTANCE = 40; // px
 /**
  * @extends {HTMLElement}
  */
+/**
+ * @param changedProperties {Map<PropertyKey, unknown>}
+ * @param properties {string[]}
+ * @return {boolean}
+ */
+function hasAnyChanged(changedProperties, properties) {
+  for (const property of properties) {
+    if (changedProperties.has(property)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export class VeContentElement extends LitElement {
   static properties = {
     id: {type: String},
@@ -43,6 +57,8 @@ export class VeContentElement extends LitElement {
     isHovered: {type: Boolean, state: true, attribute: false},
     isFocusVisibleWithin: {type: Boolean, state: true, attribute: false},
     isPointerNearBadge: {type: Boolean, state: true, attribute: false},
+    hasActiveDescendant: {type: Boolean, state: true, attribute: false},
+    isActionBarInside: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
     showElementOverlay: {type: Boolean, attribute: false},
   };
@@ -105,6 +121,7 @@ export class VeContentElement extends LitElement {
     this.onPointerMove = this.#onPointerMove.bind(this);
     this.onPointerLeave = this.#onPointerLeave.bind(this);
     this.onScroll = this.#updateBadge.bind(this);
+    this.onScrollForActionBar = this.#updateActionBar.bind(this);
     this.frameRect = null;
     this.pointer = null;
     this.unsubscribeSyncContentElementDeleted = null;
@@ -114,6 +131,7 @@ export class VeContentElement extends LitElement {
     this.resizeObserver = new ResizeObserver(() => {
       if (this.#hasFrameArea()) {
         this.#updateFrame();
+        this.#updateActionBar();
       }
     });
     this.addEventListener('mouseenter', () => {
@@ -152,6 +170,7 @@ export class VeContentElement extends LitElement {
     // a moved element is connected again, and it does not see a change of isHidden then
     if (this.isHidden) {
       this.#startFollowingPointer();
+      this.#followScroll();
     }
 
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
@@ -200,6 +219,7 @@ export class VeContentElement extends LitElement {
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
     showHiddenActive.removeEventListener('change', this.onShowHiddenChange);
     this.#stopFollowingPointer();
+    window.removeEventListener('scroll', this.onScrollForActionBar, {capture: true});
     this.unsubscribeSyncContentElementDeleted?.();
     this.unsubscribeSyncContentElementDeleted = null;
     this.unsubscribeSyncContentElementMoved?.();
@@ -222,9 +242,9 @@ export class VeContentElement extends LitElement {
 
   /**
    * The hover frame, the action bar and the stripes of a hidden element are positioned through custom properties on this element.
-   * The frame hugs the cut-outs of the spotlight: the bounding box of the fields of this
-   * element (not of nested content elements), plus the cut-out padding.
-   * Without fields it is the whole element. The frame of a hidden element also covers the whole element.
+   * The frame covers the whole element and the cut-outs of the spotlight around its fields: the bounding box of the
+   * fields of this element (not of nested content elements), plus the cut-out padding, which can stick out of the
+   * element. Without fields it is the whole element.
    */
   #updateFrame() {
     const rect = this.#computeFrameRect();
@@ -248,32 +268,49 @@ export class VeContentElement extends LitElement {
    * @return {{top: number, left: number, width: number, height: number}|null}
    */
   #computeFrameRect() {
-    const rects = Array.from(this.querySelectorAll(FIELD_SELECTOR))
-      .filter(field => field.closest('ve-content-element') === this)
-      .map(field => field.getBoundingClientRect())
-      .filter(rect => rect.width > 0 || rect.height > 0);
+    const hostRect = this.getBoundingClientRect();
+    const rects = this.#getFieldCutOutRects();
+    // the parts without fields belong to the element as well, for example a background or a text that is not editable
+    if (hostRect.width > 0 || hostRect.height > 0) {
+      rects.push(hostRect);
+    }
     if (!rects.length) {
       return null;
     }
 
-    const hostRect = this.getBoundingClientRect();
-    // the website does not show any part of a hidden element, also not the parts without fields
-    if (this.isHidden) {
-      rects.push(new DOMRect(hostRect.left + CUTOUT_PADDING_INLINE, hostRect.top + CUTOUT_PADDING_BLOCK, hostRect.width - 2 * CUTOUT_PADDING_INLINE, hostRect.height - 2 * CUTOUT_PADDING_BLOCK));
-    }
-
     // on pixels of the screen, so the frame, the action bar and their cut-outs in the spotlight do not end in the middle of a pixel
-    const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)) - CUTOUT_PADDING_INLINE);
-    const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)) - CUTOUT_PADDING_BLOCK);
-    const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)) + CUTOUT_PADDING_INLINE);
-    const bottom = snapToScreenPixel(Math.max(...rects.map(rect => rect.bottom)) + CUTOUT_PADDING_BLOCK);
+    const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)));
+    const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)));
+    const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)));
+    const bottom = snapToScreenPixel(Math.max(...rects.map(rect => rect.bottom)));
 
+    // the frame is positioned from the padding box of the element, inside its border
     return {
-      top: top - hostRect.top,
-      left: left - hostRect.left,
+      top: top - hostRect.top - this.clientTop,
+      left: left - hostRect.left - this.clientLeft,
       width: right - left,
       height: bottom - top,
     };
+  }
+
+  /**
+   * The cut-outs of the spotlight around the fields of this element, not of nested content elements.
+   *
+   * @return {DOMRect[]}
+   */
+  #getFieldCutOutRects() {
+    const rects = [];
+    for (const field of this.querySelectorAll(FIELD_SELECTOR)) {
+      if (field.closest('ve-content-element') !== this) {
+        continue;
+      }
+      const rect = field.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        continue;
+      }
+      rects.push(new DOMRect(rect.left - CUTOUT_PADDING_INLINE, rect.top - CUTOUT_PADDING_BLOCK, rect.width + 2 * CUTOUT_PADDING_INLINE, rect.height + 2 * CUTOUT_PADDING_BLOCK));
+    }
+    return rects;
   }
 
   /**
@@ -293,12 +330,73 @@ export class VeContentElement extends LitElement {
     if (!this.#hasFrameArea()) {
       return;
     }
-    for (const property of ['isHovered', 'isFocusVisibleWithin', 'isHidden']) {
-      if (changedProperties.has(property)) {
-        this.#updateFrame();
-        return;
+    if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden'])) {
+      return;
+    }
+    this.#updateFrame();
+    this.#updateActionBar();
+  }
+
+  /**
+   * The action bar belongs on the top edge of the frame. When the viewport does not show that place, for example for
+   * an element at the top of the page or for a long element, the action bar goes into the frame, at the top of the
+   * viewport. So the editor can always reach it.
+   */
+  #updateActionBar() {
+    const actionBar = this.renderRoot.querySelector('.action-bar');
+    if (!actionBar) {
+      return;
+    }
+    const frame = this.frameRect ?? {top: 0, height: this.clientHeight};
+    // the top of the padding box of this element in the viewport, the frame is positioned from it
+    const originTop = this.getBoundingClientRect().top + this.clientTop;
+    const actionBarHeight = actionBar.offsetHeight;
+    if (originTop + frame.top >= actionBarHeight) {
+      this.isActionBarInside = false;
+      return;
+    }
+    const top = Math.min(Math.max(frame.top, -originTop), frame.top + frame.height - actionBarHeight);
+    this.style.setProperty('--_ve-action-bar-top', `${top}px`);
+    this.isActionBarInside = true;
+  }
+
+  /**
+   * The page scrolls the action bar out of the viewport, see #updateActionBar.
+   */
+  #followScroll() {
+    if (!this.#hasFrameArea()) {
+      window.removeEventListener('scroll', this.onScrollForActionBar, {capture: true});
+      return;
+    }
+    window.addEventListener('scroll', this.onScrollForActionBar, {passive: true, capture: true});
+  }
+
+  /**
+   * Only the frame of the innermost content element under the pointer or with the focus is cut out of the spotlight.
+   * The frame of a container would cut out the full container.
+   */
+  #updateAncestors() {
+    for (let ancestor = this.parentElement?.closest('ve-content-element'); ancestor; ancestor = ancestor.parentElement?.closest('ve-content-element')) {
+      if (!(ancestor instanceof VeContentElement)) {
+        continue;
+      }
+      ancestor.hasActiveDescendant = ancestor.#hasActiveDescendantElement();
+    }
+  }
+
+  /**
+   * @return {boolean}
+   */
+  #hasActiveDescendantElement() {
+    for (const element of this.querySelectorAll('ve-content-element')) {
+      if (element.isHovered) {
+        return true;
+      }
+      if (element.isFocusVisibleWithin) {
+        return true;
       }
     }
+    return false;
   }
 
   /**
@@ -372,9 +470,9 @@ export class VeContentElement extends LitElement {
    */
   #isNearBadge(x, y) {
     const host = this.getBoundingClientRect();
-    const frame = this.frameRect ?? {top: 0, left: 0, width: host.width};
-    const top = host.top + frame.top + BADGE_INSET;
-    const right = host.left + frame.left + frame.width - BADGE_INSET;
+    const frame = this.frameRect ?? {top: 0, left: 0, width: this.clientWidth};
+    const top = host.top + this.clientTop + frame.top + BADGE_INSET;
+    const right = host.left + this.clientLeft + frame.left + frame.width - BADGE_INSET;
     const distanceX = Math.max(right - BADGE_SIZE - x, 0, x - right);
     const distanceY = Math.max(top - y, 0, y - top - BADGE_SIZE);
     return Math.hypot(distanceX, distanceY) <= BADGE_NEAR_DISTANCE;
@@ -466,8 +564,14 @@ export class VeContentElement extends LitElement {
    */
   updated(changedProperties) {
     this.#updateFrameOnChange(changedProperties);
-    // the spotlight cuts a hole around the visible action bar, so it needs to know when that changes
-    if (changedProperties.has('isHovered') || changedProperties.has('isFocusVisibleWithin') || changedProperties.has('isHidden')) {
+    if (hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden'])) {
+      this.#followScroll();
+    }
+    if (hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin'])) {
+      this.#updateAncestors();
+    }
+    // the spotlight cuts a hole around the visible action bar and frame, so it needs to know when that changes
+    if (hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden', 'hasActiveDescendant', 'isActionBarInside'])) {
       window.dispatchEvent(new CustomEvent('ve-spotlight-refresh'));
     }
     // hide the whole element when "Show hidden" is off and this element is hidden
@@ -483,7 +587,7 @@ export class VeContentElement extends LitElement {
     const actionBar = html`
       <ve-drag-handle
         table="${this.table}" uid="${this.uid}" CType="${this.CType}"
-        class="action-bar${this.isHidden ? ' hidden' : ''}${this.dragInProgress ? ' dragAndDropActive' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' hovered' : ''}"
+        class="action-bar${this.isHidden ? ' hidden' : ''}${this.dragInProgress ? ' dragAndDropActive' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' hovered' : ''}${this.isActionBarInside ? ' inside' : ''}"
         isActive="${(this.canBeMoved && this.hasContentAreaAsParent) ? 'true' : 'false'}"
         ?data-ve-cutout="${this.isHidden || this.isHovered || this.isFocusVisibleWithin}"
         role="region"
@@ -554,7 +658,7 @@ export class VeContentElement extends LitElement {
           : ''
       }
       <div class="border${this.isHidden ? ' hidden' : ''}${(this.isHovered || this.isFocusVisibleWithin) ? ' active' : ''}${this.isPointerNearBadge ? ' nearBadge' : ''}${this.showElementOverlay ? ' showElementOverlay' : ''}"></div>
-      ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame"></div>` : ''}
+      ${(this.isHovered || this.isFocusVisibleWithin) ? html`<div class="frame" ?data-ve-cutout="${!this.hasActiveDescendant}"></div>` : ''}
     `;
   }
 
@@ -630,8 +734,14 @@ export class VeContentElement extends LitElement {
       background-image: linear-gradient(to top, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
     }
 
-    /* The frame hugs the spotlight cut-outs of the fields (see #updateFrame), the whole element otherwise. */
+    /* The frame covers the whole element and the spotlight cut-outs of its fields (see #updateFrame).
+       The spotlight cuts out the frame as well, so the whole element under the pointer is bright. */
     .frame {
+      --_ve-cutout-padding-block: 0;
+      --_ve-cutout-padding-inline: 0;
+      /* like the corners of the frame */
+      --_ve-cutout-radius: 5px;
+      --_ve-cutout-round: not-top-left;
       position: absolute;
       top: var(--_ve-frame-top, 0px);
       left: var(--_ve-frame-left, 0px);
@@ -712,6 +822,19 @@ export class VeContentElement extends LitElement {
 
     /* The action bar appears at once. The spotlight cuts a hole around it as soon as it is hovered, so a fade-in would
        show the bright page through the hole. Fading out is fine, the hole is closed by then. */
+    /* in the frame at the top of the viewport, see #updateActionBar */
+    .action-bar.inside {
+      top: var(--_ve-action-bar-top, 0px);
+      bottom: auto;
+      border-radius: 0 0 var(--ve-button-radius) var(--ve-button-radius);
+      --_ve-cutout-round: bottom;
+    }
+
+    .action-bar.inside::before {
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.16), 0 2px 12px rgba(0, 0, 0, 0.12);
+      clip-path: inset(0 -16px -16px -16px);
+    }
+
     .action-bar.hovered {
       opacity: 1;
       pointer-events: initial;

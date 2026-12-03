@@ -1,6 +1,6 @@
 /**
  * Geometry shared by the spotlight cut-outs and the hover frame of a content element,
- * so the frame hugs exactly what the spotlight cuts out.
+ * so the frame covers exactly what the spotlight cuts out around the fields.
  */
 
 /** Space between a field and the left and right edge of its cut-out. */
