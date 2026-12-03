@@ -118,6 +118,15 @@
             <trans-unit id="frontend.deleteContentElement">
                 <target>Inhaltselement löschen</target>
             </trans-unit>
+            <trans-unit id="frontend.confirmDelete">
+                <target>Dieses Inhaltselement löschen? Es wird beim Speichern von der Seite entfernt.</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.delete">
+                <target>Löschen</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.cancel">
+                <target>Abbrechen</target>
+            </trans-unit>
             <trans-unit id="frontend.addContentElementButton">
                 <target>Inhaltselement hinzufügen</target>
             </trans-unit>
