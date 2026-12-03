@@ -7,7 +7,12 @@ namespace TYPO3\CMS\VisualEditor\SysHistory;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\QueryBuilder;
+use TYPO3\CMS\Core\SysLog\Action\Database as DatabaseAction;
+use TYPO3\CMS\Core\SysLog\Type;
 
+use function array_key_exists;
+use function is_array;
+use function json_decode;
 use function json_encode;
 
 final readonly class SysHistoryRepository
@@ -59,6 +64,50 @@ final readonly class SysHistoryRepository
             ->delete('sys_history')
             ->where($queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)))
             ->executeStatement();
+    }
+
+    /**
+     * The backend log links each update of a record to its sys_history entry with the key "history" in log_data.
+     *
+     * @param array<string, list<int>> $records uids per table
+     * @param array<int, int> $newHistoryUids the new sys_history uid for each removed uid, 0 if there is no entry
+     */
+    public function relinkLogEntries(array $records, int $userId, int $workspace, int $since, array $newHistoryUids): void
+    {
+        if ($newHistoryUids === []) {
+            return;
+        }
+
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_log');
+        $rows = $queryBuilder
+            ->select('uid', 'log_data')
+            ->from('sys_log')
+            ->where(
+                $this->matchRecords($queryBuilder, $records),
+                $queryBuilder->expr()->eq('type', $queryBuilder->createNamedParameter(Type::DB, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('action', $queryBuilder->createNamedParameter(DatabaseAction::UPDATE, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('userid', $queryBuilder->createNamedParameter($userId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('workspace', $queryBuilder->createNamedParameter($workspace, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('tstamp', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+            )
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $connection = $this->connectionPool->getConnectionForTable('sys_log');
+        foreach ($rows as $row) {
+            $logData = json_decode((string)$row['log_data'], true);
+            if (!is_array($logData)) {
+                continue;
+            }
+
+            $historyUid = (int)($logData['history'] ?? 0);
+            if (!array_key_exists($historyUid, $newHistoryUids)) {
+                continue;
+            }
+
+            $logData['history'] = $newHistoryUids[$historyUid];
+            $connection->update('sys_log', ['log_data' => json_encode($logData, JSON_THROW_ON_ERROR)], ['uid' => (int)$row['uid']]);
+        }
     }
 
     /**

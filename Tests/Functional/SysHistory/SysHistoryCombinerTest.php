@@ -260,12 +260,24 @@ final class SysHistoryCombinerTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function logEntriesOfCombinedSavesLinkToTheKeptEntry(): void
+    {
+        $this->saveHeader(self::START, 1, 'A1');
+        $this->saveHeader(self::START + 10, 1, 'A2');
+        $this->saveHeader(self::START + 20, 1, 'A3');
+
+        $keptUid = $this->history(1)[0]['uid'];
+        self::assertSame([$keptUid, $keptUid, $keptUid], $this->historyUidsInLog(1));
+    }
+
+    #[Test]
     public function aChainWithoutChangeIsRemoved(): void
     {
         $this->saveHeader(self::START, 1, 'A1');
         $this->saveHeader(self::START + 10, 1, 'A');
 
         self::assertSame([], $this->history(1));
+        self::assertSame([0, 0], $this->historyUidsInLog(1));
     }
 
     #[Test]
@@ -415,6 +427,21 @@ final class SysHistoryCombinerTest extends FunctionalTestCase
     private function actionsTstampsAndChanges(int $uid): array
     {
         return array_map(static fn(array $row): array => [$row['action'], $row['tstamp'], $row['changes']], $this->history($uid));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function historyUidsInLog(int $uid): array
+    {
+        $rows = $this->getConnectionPool()->getConnectionForTable('sys_log')
+            ->select(['log_data'], 'sys_log', ['tablename' => 'tt_content', 'recuid' => $uid, 'type' => 1, 'action' => 2], [], ['uid' => 'ASC'])
+            ->fetchAllAssociative();
+
+        return array_map(
+            static fn(array $row): int => (int)json_decode((string)$row['log_data'], true, flags: JSON_THROW_ON_ERROR)['history'],
+            $rows
+        );
     }
 
     private function findNewestRecordInDefaultLanguage(): int

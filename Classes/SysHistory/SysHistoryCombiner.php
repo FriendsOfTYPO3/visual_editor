@@ -12,6 +12,7 @@ use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 
 use function array_column;
+use function array_fill_keys;
 use function array_key_exists;
 use function array_key_last;
 use function array_keys;
@@ -65,9 +66,12 @@ final readonly class SysHistoryCombiner
 
         $userId = (int)$this->context->getPropertyFromAspect('backend.user', 'id', 0);
         $since = (int)$this->context->getPropertyFromAspect('date', 'timestamp') - self::WINDOW_IN_SECONDS;
+        $newHistoryUids = [];
         foreach ($this->findChains($this->sysHistoryRepository->findEntries($records, $workspace, $since), $userId) as $chain) {
-            $this->combineChain($chain);
+            $newHistoryUids += $this->combineChain($chain);
         }
+
+        $this->sysHistoryRepository->relinkLogEntries($records, $userId, $workspace, $since, $newHistoryUids);
     }
 
     /**
@@ -207,11 +211,12 @@ final readonly class SysHistoryCombiner
 
     /**
      * @param list<array<string, mixed>> $chain ordered from old to new
+     * @return array<int, int> the new sys_history uid for each removed uid, 0 if there is no entry
      */
-    private function combineChain(array $chain): void
+    private function combineChain(array $chain): array
     {
         if (count($chain) < 2) {
-            return;
+            return [];
         }
 
         $oldestEntry = $chain[0];
@@ -226,11 +231,13 @@ final readonly class SysHistoryCombiner
         $uids = array_map(intval(...), array_column($chain, 'uid'));
         if (!$this->hasChanges($historyData, (string)$oldestEntry['tablename'])) {
             $this->sysHistoryRepository->deleteEntries($uids);
-            return;
+            return array_fill_keys($uids, 0);
         }
 
+        $newerUids = array_slice($uids, 1);
         $this->sysHistoryRepository->updateHistoryData($uids[0], $historyData);
-        $this->sysHistoryRepository->deleteEntries(array_slice($uids, 1));
+        $this->sysHistoryRepository->deleteEntries($newerUids);
+        return array_fill_keys($newerUids, $uids[0]);
     }
 
     /**
