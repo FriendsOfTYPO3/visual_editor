@@ -153,31 +153,25 @@ jobs:
 
       - name: Get comment
         id: get-comment
+        # the release text goes to a file and not into the text of a script, so the shell never runs a part of it
         run: |
-          curl -H "Accept: application/vnd.github.v3+json" https://api.github.com/repos/FriendsOfTYPO3/visual_editor/releases/tags/${{ env.version }} > release.json
+          curl -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/FriendsOfTYPO3/visual_editor/releases/tags/$version" > release.json
 
-          readonly local comment=$(
-            jq -r '.name, "", .body, "", .html_url' release.json \
+          jq -r '.name, "", .body, "", .html_url' release.json \
             | php -r 'echo preg_replace("/[\x{1F1E6}-\x{1F1FF}\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]/u", "", stream_get_contents(STDIN));' \
-          )
-
-          {
-            echo 'comment<<EOF'
-            echo "$comment"
-            echo EOF
-          } >> "$GITHUB_ENV"
+            > "$RUNNER_TEMP/ter-comment.txt"
 
       - name: Install typo3/tailor
         run: composer global require typo3/tailor --prefer-dist --no-progress
 
       - name: Upload EXT:visual_editor to TER
         run: |
-          sed -i "s|'dev-'|'${{ env.version }}'|g" ext_emconf.php \
-          && sed -i 's|"version": "dev-"|"version": "${{ env.version }}"|' composer.json \
+          sed -i "s|'dev-'|'$version'|g" ext_emconf.php \
+          && sed -i "s|\"version\": \"dev-\"|\"version\": \"$version\"|" composer.json \
           && git config --global user.email "no@one" \
           && git config --global user.name "No One" \
           && git add ext_emconf.php composer.json \
           && git commit -m 'x' -n \
-          && git archive -o archive.zip HEAD --prefix=visual_editor-${{ env.version }}/ \
+          && git archive -o archive.zip HEAD --prefix="visual_editor-$version/" \
           && git reset --hard HEAD~ \
-          && php ~/.composer/vendor/bin/tailor ter:publish -vvv ${{ env.version }} --artefact=archive.zip --comment="${{ env.comment }}"
+          && php ~/.composer/vendor/bin/tailor ter:publish -vvv "$version" --artefact=archive.zip --comment="$(cat "$RUNNER_TEMP/ter-comment.txt")"
