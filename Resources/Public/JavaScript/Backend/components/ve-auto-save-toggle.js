@@ -100,7 +100,7 @@ export class VeAutoSaveToggle extends LitElement {
     if (!(element instanceof VeBackendSaveButton)) {
       throw new Error('ve-backend-save-button is missing, could not autosave');
     }
-    element.doSave();
+    element.doSave({notify: false});
   }
 
   #onKeydown(e) {
