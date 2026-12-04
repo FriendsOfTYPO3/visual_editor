@@ -14,7 +14,7 @@ This repository is a TYPO3 CMS extension. PHP source lives in `Classes/`, groupe
 - `./Build/Scripts/runTests.sh -s unit -- --filter EditModeServiceTest`: run one PHPUnit test class.
 - `./Build/Scripts/runTests.sh -s functional -d mysql`: run functional tests against a specific DBMS.
 
-The `runTests.sh` script requires Docker or Podman and supports PHP `8.2` through `8.5`.
+The `runTests.sh` script requires Docker or Podman and supports PHP `8.2` through `8.6`.
 
 ## Coding Style & Naming Conventions
 
