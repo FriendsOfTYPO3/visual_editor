@@ -893,6 +893,46 @@ test('ve-content-area shows the name of a column of a container, and no column o
   await page.close();
 });
 
+// a divider at the top of the column of a container: the drop zone below the divider lies under the name of the column
+const containerWithDivider = `
+  <ve-content-element id="outer" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <p id="outerText">Container</p>
+    <div>
+      <ve-content-area id="outerColumn" target="1" colPos="200" columnName="Main" tx_container_parent="1">
+        <ve-content-element id="divider" table="tt_content" uid="2" elementName="Divider" canModifyRecord style="display: block; height: 10px;">
+          <hr style="margin: 0;">
+          <hr style="margin: 0;">
+        </ve-content-element>
+      </ve-content-area>
+    </div>
+  </ve-content-element>`;
+
+test('ve-content-element draws the drop zones of drag and drop over the columns of a container', async () => {
+  const page = await openPageWithContentAreas(containerWithDivider);
+
+  await page.hover('#outerText');
+  const point = await page.evaluate(async () => {
+    await import('@typo3/visual-editor/Frontend/components/ve-drop-zone');
+    const {dragInProgressStore} = await import('@typo3/visual-editor/Frontend/stores/drag-store');
+    // a content element of an other page is dragged, so each drop zone of this page shows
+    dragInProgressStore.value = {table: 'tt_content', uid: 99, CType: 'text'};
+    const divider = document.getElementById('divider');
+    await divider.updateComplete;
+    const dropZone = divider.shadowRoot.querySelector('ve-drop-zone');
+    await dropZone.updateComplete;
+    const name = document.getElementById('outerColumn').shadowRoot.querySelector('.column-name').getBoundingClientRect();
+    const dropArea = dropZone.shadowRoot.querySelector('.dropArea').getBoundingClientRect();
+    // in the padding on the right of the name, where the drop zone covers it
+    return {x: name.right - 3, y: Math.max(name.top, dropArea.top) + 4, isOnDropArea: dropArea.bottom > name.bottom};
+  });
+  const [color] = await getColorsOfRow(page, {x: point.x, y: point.y, width: 1});
+
+  assert.equal(point.isOnDropArea, true);
+  // the name of the column is opaque: its color shows only when it covers the drop zone
+  assert.notEqual(color, 'rgb(194, 65, 12)');
+  await page.close();
+});
+
 test('ve-content-element shows the columns of a container while the keyboard focus is in it, but not the columns of a container in it', async () => {
   const page = await openPageWithContentAreas(`<button id="before">before</button>${nestedContainers}`);
 

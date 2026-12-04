@@ -155,8 +155,8 @@ export class VeContentArea extends LitElement {
       outline: 1px dashed var(--ve-container-accent);
       outline-offset: -1px;
       box-shadow: inset 0 0 0 1px var(--_ve-ring-light);
-      /* over the page, below the frame of a content element */
-      z-index: 10098;
+      /* over the page, below the drop zones of drag and drop (10000) and below the frame of a content element */
+      z-index: 9999;
     }
 
     .column-name {
