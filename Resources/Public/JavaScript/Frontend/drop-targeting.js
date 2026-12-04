@@ -117,6 +117,12 @@ function getCandidates(draggedElement) {
   return candidates;
 }
 
+function updatePlacements() {
+  for (const dropZone of dropZones) {
+    dropZone.updatePlacement();
+  }
+}
+
 /**
  * @param {DragEvent} event the dragstart event
  */
@@ -164,13 +170,20 @@ export function initDropTargeting(event) {
     dropZone?.drop(event);
   };
 
+  const resizeObserver = new ResizeObserver(updatePlacements);
+
   const stop = () => {
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('drop', onDrop);
+    resizeObserver.disconnect();
     setTarget(null);
   };
 
   window.addEventListener('dragover', onDragOver);
   window.addEventListener('drop', onDrop);
+  // the line of a drop zone is in the gap between the element of the drop zone and the next element
+  for (const dropZone of dropZones) {
+    resizeObserver.observe(dropZone.getRootNode().host);
+  }
   event.target.addEventListener('dragend', stop, {once: true});
 }

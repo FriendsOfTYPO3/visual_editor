@@ -1212,3 +1212,29 @@ test('ve-content-element moves to the drop line nearest to the mouse, also when 
   assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:3', 'tt_content:2'], changes: 1});
   await page.close();
 });
+
+test('ve-content-element keeps the drop lines in the gaps when an element changes its size while it is dragged', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 3, {x: 250, y: 60});
+  // for example an image that loads while the page scrolls
+  await page.evaluate(() => {
+    document.getElementById('tt_content:1').style.height = '200px';
+  });
+  await page.mouse.move(250, 62);
+  const gapAndLine = await page.evaluate(async () => {
+    const element = document.getElementById('tt_content:1');
+    const dropZone = element.shadowRoot.querySelector('ve-drop-zone');
+    // the browser reports the new size before it draws the next frame
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await dropZone.updateComplete;
+    return {
+      gap: [element.getBoundingClientRect().bottom, document.getElementById('tt_content:2').getBoundingClientRect().top],
+      line: Math.round(dropZone.getLineRect().top + dropZone.getLineRect().height / 2),
+    };
+  });
+  await page.mouse.up();
+
+  assert.deepEqual(gapAndLine, {gap: [250, 270], line: 260});
+  await page.close();
+});

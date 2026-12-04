@@ -260,12 +260,19 @@ export class VeDropZone extends LitElement {
   }
 
   #onDragInProgressChange() {
-    const newValue = this.shouldShow();
-    if (newValue) {
-      // the page does not move while an element is dragged, so the place of the line stays
-      this.placement = this.#place();
+    this.show = this.shouldShow();
+    this.updatePlacement();
+  }
+
+  /**
+   * Puts the line in the gap again, for example after an image above it loaded. The line is positioned in its
+   * element, so it stays in the gap while the page scrolls.
+   */
+  updatePlacement() {
+    if (!this.show) {
+      return;
     }
-    this.show = newValue;
+    this.placement = this.#place();
   }
 
   /**
