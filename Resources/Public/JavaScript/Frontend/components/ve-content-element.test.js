@@ -1148,7 +1148,7 @@ async function openPageWithDragAndDrop(body) {
  */
 async function dragTo(page, uid, point) {
   await page.hover(`#text${uid}`);
-  const handle = await page.locator(`[id="tt_content:${uid}"] ve-drag-handle`).boundingBox();
+  const handle = await page.locator(`ve-drag-handle[uid="${uid}"]`).boundingBox();
   await page.mouse.move(handle.x + 10, handle.y + handle.height / 2);
   await page.mouse.down();
   await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
@@ -1333,6 +1333,23 @@ test('ve-content-element moves into the column of a container under the mouse, a
     area: ['tt_content:2', 'tt_content:4'],
     inner: ['tt_content:3', 'tt_content:1'],
   });
+  await page.close();
+});
+
+test('ve-drop-zone hides the drop lines in the container the editor drags', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithContainer);
+
+  await dragTo(page, 2, {x: 300, y: 500});
+  const visible = await page.evaluate(async () => {
+    // the start of the column of the container, the line after the element in it, and the line after the last element of the page
+    const hosts = [document.getElementById('inner'), document.getElementById('tt_content:3'), document.getElementById('tt_content:4')];
+    const dropZones = hosts.map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return dropZones.map(dropZone => dropZone.shadowRoot.querySelector('.dropArea.visible') !== null);
+  });
+  await page.mouse.up();
+
+  assert.deepEqual(visible, [false, false, true]);
   await page.close();
 });
 

@@ -529,7 +529,7 @@ export class VeDropZone extends LitElement {
    * @returns {boolean}
    */
   isAnyOfMyParents(table, uid, element = this.parentElement || this.parentNode.host) {
-    if (element instanceof VeDropZone) {
+    if (element.localName === 've-content-element') {
       if (element.table === table && element.uid === uid) {
         return true;
       }
