@@ -1451,3 +1451,30 @@ test('ve-drop-zone cuts the label of a drop line on a narrow screen, and keeps i
   assert.ok(label.left >= 8 && label.right <= 292, `the label is from ${label.left}px to ${label.right}px`);
   await page.close();
 });
+
+test('ve-content-element keeps its landing flash when an animation of the site in it ends', async () => {
+  // a site fades the text in, also again when the element moves
+  const page = await openPageWithDragAndDrop(`
+    <style>
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+
+      #text1 {
+        animation: fade-in 0.1s;
+      }
+    </style>
+    ${elementsInColumn}`);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const whileFlashing = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-landed'));
+  await page.waitForTimeout(1000);
+  const afterFlash = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-landed'));
+
+  assert.deepEqual({whileFlashing, afterFlash}, {whileFlashing: true, afterFlash: false});
+  await page.close();
+});

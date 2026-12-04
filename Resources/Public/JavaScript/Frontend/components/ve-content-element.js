@@ -512,7 +512,15 @@ export class VeContentElement extends LitElement {
    */
   showLanding() {
     this.classList.add('ve-landed');
-    this.renderRoot.addEventListener('animationend', () => this.classList.remove('ve-landed'), {once: true});
+    // the animations of the site in the element end here too
+    const onAnimationEnd = (event) => {
+      if (event.animationName !== 'landed') {
+        return;
+      }
+      this.renderRoot.removeEventListener('animationend', onAnimationEnd);
+      this.classList.remove('ve-landed');
+    };
+    this.renderRoot.addEventListener('animationend', onAnimationEnd);
   }
 
   get hasContentAreaAsParent() {
