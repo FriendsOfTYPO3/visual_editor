@@ -1198,3 +1198,17 @@ test('ve-content-element is dimmed while it is dragged', async () => {
   assert.deepEqual([whileDragged, afterDrop], [true, false]);
   await page.close();
 });
+
+test('ve-content-element moves to the drop line nearest to the mouse, also when it is dropped on an embedded video', async () => {
+  // the first element embeds a frame, for example a video, from 68px to 128px
+  const page = await openPageWithDragAndDrop(elementsInColumn.replace(
+    '<p style="margin: 0;"></p>',
+    '<iframe srcdoc="Video" style="display: block; width: 380px; height: 60px; border: 0;"></iframe>',
+  ));
+
+  await dragTo(page, 3, {x: 250, y: 120});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:3', 'tt_content:2'], changes: 1});
+  await page.close();
+});
