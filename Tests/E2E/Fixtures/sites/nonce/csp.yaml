@@ -1,0 +1,41 @@
+# Strict policy with nonces: only scripts and styles with the nonce of the response are allowed
+inheritDefault: false
+mutations:
+  - mode: set
+    directive: 'default-src'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'script-src'
+    sources:
+      - "'self'"
+      - "'nonce-proxy'"
+  - mode: set
+    directive: 'style-src'
+    sources:
+      - "'self'"
+      - "'nonce-proxy'"
+  - mode: set
+    directive: 'img-src'
+    sources:
+      - "'self'"
+  - mode: set
+    directive: 'base-uri'
+    sources:
+      - "'self'"
+  - mode: set
+    directive: 'object-src'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'frame-ancestors'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'trusted-types'
+    sources:
+      - "'none'"
+  - mode: set
+    directive: 'require-trusted-types-for'
+    sources:
+      - "'script'"
