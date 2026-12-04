@@ -130,6 +130,22 @@ function isUrlInEditMode(url, siteIdentifier) {
   return url.searchParams.has('editMode');
 }
 
+/**
+ * Until the response of its first document arrives, a frame has an empty URL.
+ * In TYPO3 v13, the backend can add the iframe of the module after the load event of the backend.
+ *
+ * @param {import('playwright').Frame} frame
+ * @param {string} siteIdentifier
+ */
+function isFrameInEditMode(frame, siteIdentifier) {
+  const url = frame.url();
+  if (!URL.canParse(url)) {
+    return false;
+  }
+
+  return isUrlInEditMode(new URL(url), siteIdentifier);
+}
+
 async function logIn() {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -220,7 +236,7 @@ function unexpectedCspErrors(consoleErrors, injectedScriptHash) {
 async function waitForEditor(page, siteIdentifier) {
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
-    const frame = page.frames().find(candidate => isUrlInEditMode(new URL(candidate.url()), siteIdentifier));
+    const frame = page.frames().find(candidate => isFrameInEditMode(candidate, siteIdentifier));
     if (!frame) {
       await page.waitForTimeout(100);
       continue;
@@ -454,6 +470,19 @@ for (const mode of modes) {
           assert.deepEqual(await violationsOf(moduleFrame), [], 'no CSP violations in the backend module');
           assert.deepEqual(await violationsOf(page.mainFrame()), [], 'no CSP violations in the backend');
           assert.deepEqual(unexpectedCspErrors(consoleErrors, injectedScriptHash), [], 'no other CSP errors in the console');
+        });
+
+        // The response of the module is delayed, so the search for the editor finds a frame with an empty URL.
+        test('the editor is found again when the backend opens the module in a new iframe', async () => {
+          await page.route(url => url.pathname === '/typo3/module/web/edit', async (route) => {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            await route.continue();
+          });
+          const iframe = await moduleFrame.frameElement();
+          await iframe.evaluate(element => element.replaceWith(element.cloneNode()));
+
+          const newFrame = await waitForEditor(page, site.identifier);
+          assert.notEqual(newFrame, frame);
         });
       });
     });
