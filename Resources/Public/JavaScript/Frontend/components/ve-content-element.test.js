@@ -1153,6 +1153,9 @@ async function dragTo(page, uid, point) {
   await page.mouse.down();
   await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
   await page.mouse.move(point.x, point.y, {steps: 5});
+  // the moves in steps do not reach the page as dragover events, each of these moves does
+  await page.mouse.move(point.x, point.y + 1);
+  await page.mouse.move(point.x, point.y);
 }
 
 /**
@@ -1248,6 +1251,122 @@ test('ve-content-element asks before it copies, when the Ctrl key is pressed whi
   await page.keyboard.up('Control');
   await page.locator('.test-modal').waitFor({timeout: 1000});
 
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
+ * @param {number} uid
+ * @param {{colPos?: number, style?: string, content?: string}} options
+ * @returns {string}
+ */
+function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>'} = {}) {
+  return `
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" elementName="Text ${uid}" canModifyRecord canBeMoved style="display: block; ${style}">
+      <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
+      ${content}
+    </ve-content-element>`;
+}
+
+// two columns side by side, from 50px to 350px and from 390px to 690px
+const elementsInTwoColumns = `
+  <div style="display: flex; gap: 40px; margin: 50px;">
+    <div style="width: 300px;">
+      <ve-content-area id="left" colPos="0" columnName="Left" target="1">${draggableElement(1)}${draggableElement(2)}</ve-content-area>
+    </div>
+    <div style="width: 300px;">
+      <ve-content-area id="right" colPos="1" columnName="Right" target="1">${draggableElement(3, {colPos: 1})}${draggableElement(4, {colPos: 1})}</ve-content-area>
+    </div>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string[]} ids of the content areas
+ * @returns {Promise<Record<string, string[]>>} the ids of the elements in each content area
+ */
+async function getChildrenOfAreas(page, ids) {
+  return page.evaluate(ids => Object.fromEntries(ids.map(id => [id, [...document.getElementById(id).children].map(child => child.id)])), ids);
+}
+
+test('ve-content-element moves to the drop line nearest to the mouse in the column under the mouse', async () => {
+  const page = await openPageWithDragAndDrop(elementsInTwoColumns);
+
+  // in the right column, 10px below the line between element 3 (50px..130px) and element 4 (150px..230px)
+  await dragTo(page, 1, {x: 540, y: 150});
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['left', 'right']), {
+    left: ['tt_content:2'],
+    right: ['tt_content:3', 'tt_content:1', 'tt_content:4'],
+  });
+  assert.equal(await page.evaluate(() => document.getElementById('tt_content:1').getAttribute('colPos')), '1');
+  await page.close();
+});
+
+// a container with a column in the column of the page; the column of the container has space below its element
+const elementsWithContainer = `
+  <div style="margin: 50px; width: 500px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${draggableElement(2, {style: 'padding: 20px; margin-bottom: 20px;', content: `
+        <div style="padding-bottom: 60px;">
+          <ve-content-area id="inner" colPos="200" columnName="Inner" target="1" tx_container_parent="2">${draggableElement(3, {colPos: 200})}</ve-content-area>
+        </div>`})}
+      ${draggableElement(4)}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+test('ve-content-element moves into the column of a container under the mouse, also when a line of the page is nearer', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithContainer);
+  const inner = await page.locator('#inner').boundingBox();
+  const container = await page.locator('[id="tt_content:2"]').boundingBox();
+
+  // 5px above the bottom of the column of the container: 55px below its last element, 35px above the line after the container
+  const point = {x: inner.x + inner.width / 2, y: inner.y + inner.height - 5};
+  assert.equal(Math.round(container.y + container.height + 10 - point.y), 35);
+  await dragTo(page, 1, point);
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'inner']), {
+    area: ['tt_content:2', 'tt_content:4'],
+    inner: ['tt_content:3', 'tt_content:1'],
+  });
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{visibleLines: number, targets: number, dragged: number}>}
+ */
+async function getDragState(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return {
+      visibleLines: dropZones.filter(dropZone => dropZone.shadowRoot.querySelector('.dropArea.visible')).length,
+      targets: dropZones.filter(dropZone => dropZone.isTarget).length,
+      dragged: document.querySelectorAll('.ve-dragged').length,
+    };
+  });
+}
+
+test('ve-content-element removes the drop lines and does not move when the editor cancels the drag', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const whileDragged = await getDragState(page);
+  // the browser ends the drag without a drop when the editor presses Escape
+  await page.evaluate(() => {
+    const handle = document.getElementById('tt_content:1').shadowRoot.querySelector('ve-drag-handle');
+    handle.dispatchEvent(new DragEvent('dragend', {bubbles: true, composed: true}));
+  });
+  await page.mouse.up();
+
+  // the lines after element 2 and after element 3
+  assert.deepEqual(whileDragged, {visibleLines: 2, targets: 1, dragged: 1});
+  assert.deepEqual(await getDragState(page), {visibleLines: 0, targets: 0, dragged: 0});
   assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
   await page.close();
 });
