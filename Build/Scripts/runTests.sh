@@ -98,7 +98,8 @@ Usage: $0 [options] [phpunit args]
 Options:
   -s <unit|functional>    Test suite to run
   -b <docker|podman>      Container runtime
-  -p <8.2|8.3|8.4|8.5>    PHP version (default: 8.2)
+  -p <8.2|8.3|8.4|8.5|8.6>
+                          PHP version (default: 8.2)
   -d <sqlite|mariadb|mysql|postgres>
                           Functional DBMS (default: sqlite)
   -a <mysqli|pdo_mysql>   DB driver for mysql/mariadb

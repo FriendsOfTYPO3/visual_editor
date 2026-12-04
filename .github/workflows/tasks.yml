@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: [ '8.2', '8.3', '8.4', '8.5' ]
+        php: [ '8.2', '8.3', '8.4', '8.5', '8.6' ]
         typo3: [ '13', '14' ]
     steps:
       - name: Setup PHP with PECL extension
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: [ '8.2', '8.3', '8.4', '8.5' ]
+        php: [ '8.2', '8.3', '8.4', '8.5', '8.6' ]
         typo3: [ '13', '14' ]
     steps:
       - name: Setup PHP with PECL extension
@@ -113,13 +113,19 @@ jobs:
           - php: '8.5'
             typo3: '14'
             dbms: 'sqlite'
-          - php: '8.5'
+          - php: '8.6'
+            typo3: '13'
+            dbms: 'sqlite'
+          - php: '8.6'
+            typo3: '14'
+            dbms: 'sqlite'
+          - php: '8.6'
             typo3: '14'
             dbms: 'mariadb'
-          - php: '8.5'
+          - php: '8.6'
             typo3: '14'
             dbms: 'mysql'
-          - php: '8.5'
+          - php: '8.6'
             typo3: '14'
             dbms: 'postgres'
     steps:
