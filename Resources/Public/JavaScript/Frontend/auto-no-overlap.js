@@ -47,6 +47,30 @@ function findConcealedElements(element, htmlElements) {
 }
 
 /**
+ * An element that fades out is still visible for a short time, but it goes away. The elements that stay must not move
+ * away from it: an element under the mouse keeps its position, and with it the empty space.
+ *
+ * @param element {HTMLElement}
+ * @return {boolean}
+ */
+function isFadingOut(element) {
+  for (const animation of element.getAnimations()) {
+    if (!(animation instanceof CSSTransition)) {
+      continue;
+    }
+    if (animation.transitionProperty !== 'opacity') {
+      continue;
+    }
+    const keyframes = animation.effect.getKeyframes();
+    if (parseFloat(keyframes[keyframes.length - 1].opacity) !== 0) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
  * @param list {HTMLElement[]}
  * @param group {'ve-drag-handle'|'ve-drop-zone'}
  */
@@ -56,7 +80,8 @@ function calculate(list, group) {
     .filter((element) => {
       // Filter out all elements that are currently being hovered over, so that their position does not change.
       return !element.matches(':hover');
-    });
+    })
+    .filter(element => !isFadingOut(element));
   if (orderedList.length === 0) {
     return;
   }

@@ -814,6 +814,41 @@ test('ve-content-element puts the action bar of its container below its own acti
   await page.close();
 });
 
+// the first element is less high than an action bar, so the action bar of the second element covers its action bar
+const lowElementAboveElement = `
+  <ve-content-element id="first" table="tt_content" uid="1" elementName="Header" canModifyRecord style="display: block; margin-top: 150px;">
+    <p id="firstText" style="margin: 0; height: 20px;">First</p>
+    <div></div>
+  </ve-content-element>
+  <ve-content-element id="second" table="tt_content" uid="2" elementName="Regular Text Element" canModifyRecord style="display: block;">
+    <p id="secondText" style="margin: 0; height: 200px;">Second</p>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element gives no space to the action bar of an element that the mouse left', async () => {
+  const page = await openPage(lowElementAboveElement);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#secondText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  await page.hover('#firstText', {position: {x: 600, y: 10}});
+  // the action bar of the second element fades out now
+  await page.waitForTimeout(150);
+  // the action bar of the first element keeps its position while the mouse is on it
+  const actionBar = await getActionBar(page, 'first');
+  await page.mouse.move(100, actionBar.bottom - 2);
+  await page.waitForTimeout(500);
+  const first = await getActionBarRow(page, 'first');
+  const second = await getActionBarRow(page, 'second');
+  const firstTop = await page.evaluate(() => Math.round(document.getElementById('first').getBoundingClientRect().top));
+
+  assert.equal(firstTop - first.rowBottom, second.spaceBelowRow, 'there is an empty area between the buttons of the first element and the element');
+  await page.close();
+});
+
 const nestedElements = `
   <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
     <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>
