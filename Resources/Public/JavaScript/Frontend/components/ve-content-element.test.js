@@ -997,6 +997,104 @@ test('a site changes the color of containers and their columns with a custom pro
   await page.close();
 });
 
+// the header and the text start at the edge of the column, so the frame of the text element sticks out of the column
+const textAtEdgeOfColumn = `
+  <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <p id="containerText">One column</p>
+    <div>
+      <ve-content-area id="column" colPos="200" columnName="Content" tx_container_parent="1">
+        <ve-content-element id="text" table="tt_content" uid="2" elementName="Text" canModifyRecord style="display: block;">
+          <h2 style="margin: 0;"><ve-editable-text id="header" style="display: block;">Header</ve-editable-text></h2>
+          <p style="margin: 0;"><ve-editable-text style="display: block;">Text</ve-editable-text></p>
+        </ve-content-element>
+      </ve-content-area>
+    </div>
+  </ve-content-element>`;
+
+// two columns side by side with a gap, each with a text element at the edges of the column
+const textAtEdgesOfTwoColumns = `
+  <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <p id="containerText">Two columns</p>
+    <div style="display: flex; gap: 20px;">
+      <div style="flex: 1;">
+        <ve-content-area id="leftColumn" colPos="200" columnName="Left" tx_container_parent="1">
+          <ve-content-element id="leftText" table="tt_content" uid="2" elementName="Text" canModifyRecord style="display: block;">
+            <ve-editable-text id="leftField" style="display: block;">Left</ve-editable-text>
+            <p style="margin: 0;">Not editable</p>
+          </ve-content-element>
+        </ve-content-area>
+      </div>
+      <div style="flex: 1;">
+        <ve-content-area id="rightColumn" colPos="201" columnName="Right" tx_container_parent="1">
+          <ve-content-element id="rightText" table="tt_content" uid="3" elementName="Text" canModifyRecord style="display: block;">
+            <ve-editable-text id="rightField" style="display: block;">Right</ve-editable-text>
+            <p style="margin: 0;">Not editable</p>
+          </ve-content-element>
+        </ve-content-area>
+      </div>
+    </div>
+  </ve-content-element>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} columnId
+ * @param {string} elementId
+ * @returns {Promise<{column: number[], frame: number[]}>} left, top, right and bottom of the frame of the column and of the frame of the element
+ */
+async function getColumnAndFrame(page, columnId, elementId) {
+  return page.evaluate(async ({columnId, elementId}) => {
+    const area = document.getElementById(columnId);
+    const element = document.getElementById(elementId);
+    await area.updateComplete;
+    await element.updateComplete;
+    await element.closest('ve-content-area').closest('ve-content-element').updateComplete;
+    const edges = rect => [rect.left, rect.top, rect.right, rect.bottom];
+    return {
+      column: edges(area.shadowRoot.querySelector('.column').getBoundingClientRect()),
+      frame: edges(element.shadowRoot.querySelector('.frame').getBoundingClientRect()),
+    };
+  }, {columnId, elementId});
+}
+
+/**
+ * @param {{column: number[], frame: number[]}} rects
+ */
+function assertColumnContainsFrame({column, frame}) {
+  const [columnLeft, columnTop, columnRight, columnBottom] = column;
+  const [frameLeft, frameTop, frameRight, frameBottom] = frame;
+  assert.ok(columnLeft <= frameLeft, `left: column ${columnLeft}, frame ${frameLeft}`);
+  assert.ok(columnTop <= frameTop, `top: column ${columnTop}, frame ${frameTop}`);
+  assert.ok(columnRight >= frameRight, `right: column ${columnRight}, frame ${frameRight}`);
+  assert.ok(columnBottom >= frameBottom, `bottom: column ${columnBottom}, frame ${frameBottom}`);
+}
+
+test('ve-content-area draws the frame of a column around the frame of a content element at the edge of the column', async () => {
+  const page = await openPageWithContentAreas(textAtEdgeOfColumn);
+
+  await page.hover('#header');
+  const rects = await getColumnAndFrame(page, 'column', 'text');
+
+  assertColumnContainsFrame(rects);
+  // the frame of the text element sticks out of the box of the column around the fields
+  const area = await page.evaluate(() => document.getElementById('column').getBoundingClientRect().left);
+  assert.ok(rects.frame[0] < area);
+  await page.close();
+});
+
+test('ve-content-area draws the frames of two columns side by side around their content elements, and not over each other', async () => {
+  const page = await openPageWithContentAreas(textAtEdgesOfTwoColumns);
+
+  await page.hover('#leftField');
+  const left = await getColumnAndFrame(page, 'leftColumn', 'leftText');
+  await page.hover('#rightField');
+  const right = await getColumnAndFrame(page, 'rightColumn', 'rightText');
+
+  assertColumnContainsFrame(left);
+  assertColumnContainsFrame(right);
+  assert.ok(left.column[2] <= right.column[0], `right edge of the left column ${left.column[2]}, left edge of the right column ${right.column[0]}`);
+  await page.close();
+});
+
 /**
  * @param {import('playwright').Page} page
  * @returns {Promise<{frame: number[], host: number[], field: number[]}>} left, top, right and bottom of each

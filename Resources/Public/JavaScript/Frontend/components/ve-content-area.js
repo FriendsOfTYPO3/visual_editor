@@ -146,10 +146,14 @@ export class VeContentArea extends LitElement {
       background-image: linear-gradient(to bottom, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
     }
 
-    /* drawn inside, so the outlines of two columns side by side do not cover each other */
+    /* The container sets the custom properties: the frame of the column covers the frames of its content elements.
+       Drawn inside, so the outlines of two columns side by side do not cover each other. */
     .column {
       position: absolute;
-      inset: 0;
+      top: var(--_ve-column-top, 0px);
+      left: var(--_ve-column-left, 0px);
+      width: var(--_ve-column-width, 100%);
+      height: var(--_ve-column-height, 100%);
       pointer-events: none;
       visibility: var(--_ve-column-visibility);
       outline: 1px dashed var(--ve-container-accent);
