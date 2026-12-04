@@ -107,3 +107,21 @@ export function placeLineAtStart(origin, area, first, second) {
   const y = first.top - (first.top - area.top) / 2;
   return {shape: 'horizontal', left: first.left - origin.left, top: y - origin.top, width: first.width};
 }
+
+/**
+ * How far the ends of a horizontal line move in, so that the line ends on the screen with its round ends and its ring,
+ * for example the line after a container at the full width of the screen.
+ *
+ * @param {{left: number, right: number}} line
+ * @param {number} screenWidth
+ * @param {number} margin the space between the end of the line and the edge of the screen
+ * @returns {{left: number, right: number}}
+ */
+export function getInsetToScreen(line, screenWidth, margin) {
+  const left = Math.max(margin - line.left, 0);
+  const right = Math.max(line.right - (screenWidth - margin), 0);
+  if (line.right - line.left - left - right <= 0) {
+    return {left: 0, right: 0};
+  }
+  return {left, right};
+}

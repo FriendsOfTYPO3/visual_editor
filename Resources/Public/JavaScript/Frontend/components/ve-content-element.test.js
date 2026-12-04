@@ -1496,6 +1496,18 @@ test('ve-content-element reaches each drop line on the border of two containers 
   await page.close();
 });
 
+test('ve-drop-zone keeps the drop lines of a container at the full width of the screen on the screen', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const lines = await getDropLines(page);
+  await page.mouse.up();
+
+  // the round ends and the ring of the lines are on the screen
+  assert.deepEqual(lines.filter(line => line.left < 4 || line.right > 796), []);
+  await page.close();
+});
+
 /**
  * @param {import('playwright').Page} page
  * @returns {Promise<{crossingLines: number, coveredPoints: number}>} how many other lines cross the label of the target,

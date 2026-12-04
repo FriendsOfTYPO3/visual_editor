@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {placeLabel, placeLineAfter, placeLineAtStart} from './drop-line.js';
+import {getInsetToScreen, placeLabel, placeLineAfter, placeLineAtStart} from './drop-line.js';
 
 /**
  * @param {number} left
@@ -90,4 +90,20 @@ test('placeLabel keeps the label on the screen for a line at the edge of the scr
 test('placeLabel puts the label on the middle of the part of a long line on the screen', () => {
   // a line beside a tall element, from 200px above to 2000px below the top of the screen
   assert.deepEqual(placeLabel(rect(500, -200, 4, 2200), label, screen, 8), {left: 2, top: 600});
+});
+
+test('getInsetToScreen does not shorten a line on the screen', () => {
+  assert.deepEqual(getInsetToScreen({left: 50, right: 750}, 800, 4), {left: 0, right: 0});
+});
+
+test('getInsetToScreen shortens a line as wide as the screen, so its ends are on the screen', () => {
+  assert.deepEqual(getInsetToScreen({left: 0, right: 800}, 800, 4), {left: 4, right: 4});
+});
+
+test('getInsetToScreen shortens a line that goes out of the screen on one side', () => {
+  assert.deepEqual(getInsetToScreen({left: -100, right: 300}, 800, 4), {left: 104, right: 0});
+});
+
+test('getInsetToScreen does not shorten a line that is not on the screen', () => {
+  assert.deepEqual(getInsetToScreen({left: -300, right: -100}, 800, 4), {left: 0, right: 0});
 });

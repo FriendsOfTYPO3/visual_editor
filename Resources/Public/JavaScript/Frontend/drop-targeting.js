@@ -14,7 +14,11 @@
  */
 
 import {LINE_SPREAD, NO_SHIFT, spreadCoincidentLines} from './components/ve-drop-zone/coincident-lines.js';
+import {getInsetToScreen} from './components/ve-drop-zone/drop-line.js';
 import {sortTheNodesThroughTheShadowRootsAndSlots} from './sort-the-nodes-through-the-shadow-roots-and-slots.js';
+
+// the space between the end of a horizontal line and the edge of the screen
+const SCREEN_MARGIN = 4;
 
 /** @type {Set<import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone>} */
 const dropZones = new Set();
@@ -210,7 +214,20 @@ function getCandidates(draggedElement) {
 }
 
 /**
- * Spreads the lines that lie on top of each other one below the other, in the order of the document.
+ * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/coincident-lines').HorizontalLine} line
+ * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/coincident-lines').LineShift} shift
+ * @returns {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/coincident-lines').LineShift} the shift, with
+ *   the ends of the line on the screen
+ */
+function keepOnScreen(line, shift) {
+  const shiftedLine = {left: line.left + shift.left, right: line.right - shift.right};
+  const inset = getInsetToScreen(shiftedLine, document.documentElement.clientWidth, SCREEN_MARGIN);
+  return {...shift, left: shift.left + inset.left, right: shift.right + inset.right};
+}
+
+/**
+ * Spreads the lines that lie on top of each other one below the other, in the order of the document, and keeps the
+ * ends of the lines on the screen.
  */
 function spreadLines() {
   orderedDropZones = sortTheNodesThroughTheShadowRootsAndSlots([...dropZones]);
@@ -227,7 +244,7 @@ function spreadLines() {
   }
   const shifts = spreadCoincidentLines(lines);
   for (const [index, dropZone] of spreadDropZones.entries()) {
-    dropZone.shift = shifts[index];
+    dropZone.shift = keepOnScreen(lines[index], shifts[index]);
   }
 }
 
