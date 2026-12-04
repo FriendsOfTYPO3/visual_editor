@@ -351,10 +351,11 @@ They use CSS custom properties. Set these properties in the CSS of your site to 
 | `--ve-accent`                | `#5432fe`      | primary color          | the rings, the frame of a content element, the focus and the tint of a field |
 | `--ve-halo`                  | `#fff`         | –                      | the light line under the dashes and around a focused field                   |
 | `--ve-success`               | `#3b9e3b`      | success color          | the tint and the bar on the left of a changed field                          |
-| `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar of a content element                        |
-| `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar                                     |
-| `--ve-button-hover-bg`       | `#e5e4e7`      | default button         | the background of a button of the action bar under the mouse pointer         |
-| `--ve-button-radius`         | `3px`          | small button           | the corners of the action bar and its buttons                                |
+| `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar and of the button "Create new content"      |
+| `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar and of "Create new content"         |
+| `--ve-button-hover-bg`       | `#e5e4e7`      | default button         | the background of a button under the mouse pointer                           |
+| `--ve-button-border-color`   | `#afadb8`      | default button         | the border of the button "Create new content"                                |
+| `--ve-button-radius`         | `3px`          | small button           | the corners of the action bar, its buttons and "Create new content"          |
 | `--ve-ring-width`            | `2px`          | –                      | the width of the hover ring of a field and of an image                       |
 | `--ve-changed-strength`      | `10%`          | –                      | how strong the tint of a changed field is on a light page                    |
 | `--ve-changed-dark-strength` | `20%`          | –                      | how strong the tint of a changed field is on a dark page                     |

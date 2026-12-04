@@ -32,11 +32,29 @@ export class VeIframePopup extends LitElement {
         :host {
           padding: 5px;
         }
+        /* like a small default button of the backend (btn btn-default btn-sm) */
         button {
             cursor: pointer;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
+            gap: 0.35em;
+            padding: 0.45em 0.75em;
+            font-family: inherit;
+            font-size: 13px;
+            line-height: 1.4;
+            /* the button does not show the line breaks of the template, also when the site keeps line breaks */
+            white-space: normal;
+            color: var(--ve-button-color);
+            background-color: var(--ve-button-bg);
+            border: 1px solid var(--ve-button-border-color);
+            border-radius: var(--ve-button-radius);
+            transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+        }
+
+        button:hover {
+            background-color: var(--ve-button-hover-bg);
+            /* a little darker, like the border of a hovered button of the backend */
+            border-color: color-mix(in srgb, var(--ve-button-border-color) 90%, var(--ve-button-color));
         }
 
         button:focus-visible {
