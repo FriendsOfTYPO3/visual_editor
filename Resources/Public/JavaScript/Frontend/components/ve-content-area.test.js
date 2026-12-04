@@ -313,3 +313,20 @@ test('a site changes the border of the button to create new content, also when t
   assert.equal(look.background, 'rgb(0, 0, 10)');
   await page.close();
 });
+
+test('the button to create new content keeps its size with the text styles of a site', async () => {
+  const plain = await openPage();
+  // the button inherits these text styles of the site through the shadow roots, and with white-space: pre-line
+  // it would show the line breaks of the template
+  const textStyles = 'white-space: pre-line; font-weight: 300; font-style: italic; letter-spacing: 3px; text-transform: uppercase;';
+  const styled = await openPage({body: `<section style="${textStyles}">${emptyColumn}</section>`});
+
+  const measure = frame => getCreateButton(frame).evaluate((element) => {
+    const {width, height} = element.getBoundingClientRect();
+    return {width, height};
+  });
+
+  assert.deepEqual(await measure(styled.frame), await measure(plain.frame));
+  await plain.page.close();
+  await styled.page.close();
+});

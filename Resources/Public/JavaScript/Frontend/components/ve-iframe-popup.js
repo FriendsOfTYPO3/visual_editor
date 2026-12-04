@@ -42,6 +42,8 @@ export class VeIframePopup extends LitElement {
             font-family: inherit;
             font-size: 13px;
             line-height: 1.4;
+            /* the button does not show the line breaks of the template, also when the site keeps line breaks */
+            white-space: normal;
             color: var(--ve-button-color);
             background-color: var(--ve-button-bg);
             border: 1px solid var(--ve-button-border-color);
