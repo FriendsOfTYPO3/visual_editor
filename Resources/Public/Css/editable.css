@@ -12,6 +12,7 @@
 @layer visual-editor.defaults {
   :root {
     --ve-accent: #5432fe;
+    --ve-container-accent: #c2410c;
     --ve-halo: #fff;
     --ve-success: #3b9e3b;
     --ve-button-bg: #f7f7f8;
@@ -41,6 +42,7 @@
  * focus ring: both follow the round corners, and the browser gives each edge of an outline the same width.
  */
 ve-content-element,
+ve-content-area,
 ve-editable-text,
 ve-editable-rich-text,
 ve-image-highlight {
@@ -54,6 +56,26 @@ ve-image-highlight {
     color-mix(in srgb, var(--ve-accent) 22%, transparent) 6px 8px,
     transparent 8px 12px
   );
+}
+
+/**
+ * A content element with columns is a container (EXT:container). Its frame and its action bar have their own color.
+ * Each content element sets the visibility of the columns in it, so a container in a column of an active container
+ * keeps its own columns hidden.
+ */
+ve-content-element {
+  --_ve-frame-accent: var(--ve-accent);
+  --_ve-action-bar-stripe: 0 0 #0000;
+  --_ve-column-visibility: hidden;
+}
+
+ve-content-element:has(ve-content-area) {
+  --_ve-frame-accent: var(--ve-container-accent);
+  --_ve-action-bar-stripe: inset 3px 0 0 var(--ve-container-accent);
+}
+
+ve-content-element.ve-active {
+  --_ve-column-visibility: visible;
 }
 
 /**

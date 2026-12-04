@@ -98,6 +98,13 @@ export class VeContentArea extends LitElement {
         </ve-iframe-popup>
       </div>`;
     const allowNew = window.veInfo.allowNewContent && !columnHasChild;
+    // a column of a container
+    const column = this.closest('ve-content-element') ?
+      html`
+        <div class="column">
+          <span class="column-name">${this.columnName}</span>
+        </div>`
+      : '';
     return html`
       ${allowNew ? addButton : ''}
       <ve-drop-zone
@@ -112,6 +119,7 @@ export class VeContentArea extends LitElement {
       <slot></slot><!-- slot must be top level to mitigate all CSS problems -->
       <div class="ve-content-area ${this.showElementOverlay ? 'showElementOverlay' : ''}">
       </div>
+      ${column}
     `;
   }
 
@@ -136,6 +144,36 @@ export class VeContentArea extends LitElement {
       pointer-events: none;
 
       background-image: linear-gradient(to bottom, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
+    }
+
+    /* The container sets the custom properties: the frame of the column covers the frames of its content elements.
+       Drawn inside, so the outlines of two columns side by side do not cover each other. */
+    .column {
+      position: absolute;
+      top: var(--_ve-column-top, 0px);
+      left: var(--_ve-column-left, 0px);
+      width: var(--_ve-column-width, 100%);
+      height: var(--_ve-column-height, 100%);
+      pointer-events: none;
+      visibility: var(--_ve-column-visibility);
+      outline: 1px dashed var(--ve-container-accent);
+      outline-offset: -1px;
+      box-shadow: inset 0 0 0 1px var(--_ve-ring-light);
+      /* over the page, below the drop zones of drag and drop (10000) and below the frame of a content element */
+      z-index: 9999;
+    }
+
+    .column-name {
+      position: absolute;
+      top: 0;
+      right: 0;
+      padding: 1px 6px;
+      border-radius: 0 0 0 var(--ve-button-radius);
+      background: var(--ve-container-accent);
+      color: var(--ve-halo);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
     }
 
     .center {
