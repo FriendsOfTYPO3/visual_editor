@@ -41,6 +41,7 @@
  * focus ring: both follow the round corners, and the browser gives each edge of an outline the same width.
  */
 ve-content-element,
+ve-content-area,
 ve-editable-text,
 ve-editable-rich-text,
 ve-image-highlight {
@@ -265,4 +266,12 @@ ve-image-highlight::after {
 :root:has(img[data-veedit][data-ve-active]:hover) ve-image-highlight::after,
 :root:has(img[data-veedit][data-ve-active]:focus-visible) ve-image-highlight::after {
   opacity: 1;
+}
+
+/**
+ * A frame in the content, for example an embedded video, gets the events of a drag over it, and the page does not.
+ * While a content element is dragged, the page gets them, so it finds the drop line nearest to the mouse pointer.
+ */
+:root:has(ve-content-element.ve-dragged) iframe {
+  pointer-events: none !important;
 }

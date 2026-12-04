@@ -13,8 +13,6 @@ export class VeContentArea extends LitElement {
     disallowedContentTypes: {type: String},
     columnName: {type: String},
     tx_container_parent: {type: Number},
-
-    showElementOverlay: {type: Boolean, attribute: false},
   };
 
   constructor() {
@@ -110,8 +108,6 @@ export class VeContentArea extends LitElement {
         tx_container_parent="${this.tx_container_parent}"
       ></ve-drop-zone>
       <slot></slot><!-- slot must be top level to mitigate all CSS problems -->
-      <div class="ve-content-area ${this.showElementOverlay ? 'showElementOverlay' : ''}">
-      </div>
     `;
   }
 
@@ -119,23 +115,6 @@ export class VeContentArea extends LitElement {
     :host {
       display: block;
       position: relative;
-    }
-
-    .ve-content-area {
-      display: none;
-    }
-
-    .ve-content-area.showElementOverlay {
-      display: block;
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      right: 0;
-      pointer-events: none;
-
-      background-image: linear-gradient(to bottom, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
     }
 
     .center {

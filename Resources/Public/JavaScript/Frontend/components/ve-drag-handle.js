@@ -2,6 +2,7 @@ import {css, LitElement} from 'lit';
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {autoNoOverlap} from '@typo3/visual-editor/Frontend/auto-no-overlap';
 import {initVelocityScroll} from '@typo3/visual-editor/Frontend/components/ve-drag-handle/velocity-scroll';
+import {initDropTargeting} from '@typo3/visual-editor/Frontend/drop-targeting';
 
 /**
  * @extends {HTMLElement}
@@ -55,6 +56,7 @@ export class VeDragHandle extends LitElement {
 
     dragInProgressStore.value = info;
     initVelocityScroll(event);
+    initDropTargeting(event);
   }
 
   /**
