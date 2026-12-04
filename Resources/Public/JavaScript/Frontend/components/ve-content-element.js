@@ -361,7 +361,9 @@ export class VeContentElement extends LitElement {
     const frame = this.frameRect ?? {top: 0, height: this.clientHeight};
     // the top of the padding box of this element in the viewport, the frame is positioned from it
     const originTop = this.getBoundingClientRect().top + this.clientTop;
-    const actionBarHeight = actionBar.offsetHeight;
+    // with the space of auto-no-overlap.js
+    const actionBarStyle = getComputedStyle(actionBar);
+    const actionBarHeight = actionBar.offsetHeight + parseFloat(actionBarStyle.marginTop) + parseFloat(actionBarStyle.marginBottom);
     if (originTop + frame.top >= actionBarHeight) {
       this.isActionBarInside = false;
       return;
@@ -790,8 +792,10 @@ export class VeContentElement extends LitElement {
       backdrop-filter: blur(8px);
       color: var(--ve-button-color);
       border: 0;
-      /* the space of auto-no-overlap.js moves the buttons up, away from a different action bar that covers them */
-      padding: 3px 4px calc(var(--auto-no-overlap-padding, 0px) + 4px);
+      padding: 3px 4px 4px;
+      /* The space of auto-no-overlap.js moves the bar up, away from a different action bar that covers it.
+         A margin and not a padding: when the other action bar goes away, the space shows no empty dark area. */
+      margin-bottom: var(--auto-no-overlap-padding, 0px);
       /* as round as the buttons of the backend, the bottom edge sits on the frame */
       border-radius: var(--ve-button-radius) var(--ve-button-radius) 0 0;
       /* the spotlight cuts the bar out exactly: any padding would show as a light border around it */
@@ -839,8 +843,8 @@ export class VeContentElement extends LitElement {
     .action-bar.inside {
       top: var(--_ve-action-bar-top, 0px);
       bottom: auto;
-      /* the top edge stays at its position, so the space of auto-no-overlap.js moves the buttons down */
-      padding: calc(var(--auto-no-overlap-padding, 0px) + 3px) 4px 4px;
+      /* the bar is placed from its top edge, so the space of auto-no-overlap.js moves the bar down */
+      margin: var(--auto-no-overlap-padding, 0px) 0 0;
       border-radius: 0 0 var(--ve-button-radius) var(--ve-button-radius);
       --_ve-cutout-round: bottom;
     }

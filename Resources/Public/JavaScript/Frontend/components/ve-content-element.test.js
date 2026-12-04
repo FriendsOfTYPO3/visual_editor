@@ -849,6 +849,36 @@ test('ve-content-element gives no space to the action bar of an element that the
   await page.close();
 });
 
+// like a container without padding, its element is flush with its top edge
+const elementFlushInContainer = `
+  <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; width: 700px; margin-top: 150px;">
+    <ve-content-element id="child" table="tt_content" uid="2" elementName="Regular Text Element" canModifyRecord style="display: block;">
+      <p id="childText" style="margin: 0; height: 200px;">Child</p>
+      <p>Not editable</p>
+    </ve-content-element>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element shows no empty area below the buttons of its container when the mouse goes on the action bar of the container', async () => {
+  const page = await openPage(elementFlushInContainer);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#childText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  const before = await getActionBarRow(page, 'parent');
+  // the mouse leaves the element, so its action bar goes away
+  await page.mouse.move(100, (before.rowTop + before.rowBottom) / 2);
+  await page.waitForTimeout(500);
+  const parent = await getActionBarRow(page, 'parent');
+  const child = await getActionBarRow(page, 'child');
+
+  assert.equal(parent.rowTop, before.rowTop, 'the buttons of the container move away from the mouse');
+  assert.equal(parent.spaceBelowRow, child.spaceBelowRow, 'the action bar of the container has an empty area below its buttons');
+  await page.close();
+});
+
 const nestedElements = `
   <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
     <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>

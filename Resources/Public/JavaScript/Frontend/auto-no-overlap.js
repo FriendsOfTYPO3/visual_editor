@@ -72,9 +72,8 @@ function isFadingOut(element) {
 
 /**
  * @param list {HTMLElement[]}
- * @param group {'ve-drag-handle'|'ve-drop-zone'}
  */
-function calculate(list, group) {
+function calculate(list) {
   const orderedList = sortTheNodesThroughTheShadowRootsAndSlots(list)
     .reverse()
     .filter((element) => {
@@ -104,22 +103,12 @@ function calculate(list, group) {
 
       const currentPadding = parseFloat(concealedElement.style.getPropertyValue('--auto-no-overlap-padding')) || 0;
 
-      if (group === 've-drop-zone') {
-        // if it is transform, we need to add the current padding as well
-        if (requiredPadding <= 0) {
-          continue; // do not lower the padding again
-        }
-        const newPadding = (currentPadding + requiredPadding) + 'px';
-        concealedElement.style.setProperty('--auto-no-overlap-padding', newPadding);
-      } else {
-        // if it is padding-bottom, we can just set it (if larger than current)
-        if (currentPadding >= requiredPadding) {
-          // already enough padding
-          continue;
-        }
-        concealedElement.style.setProperty('--auto-no-overlap-padding', requiredPadding + 'px');
-        // concealedElement.style.paddingBottom = requiredPadding + 'px';
+      // the element moves as a whole, so the space adds to the current space
+      if (requiredPadding <= 0) {
+        continue; // do not lower the padding again
       }
+      const newPadding = (currentPadding + requiredPadding) + 'px';
+      concealedElement.style.setProperty('--auto-no-overlap-padding', newPadding);
     }
   }
 }
@@ -130,7 +119,7 @@ export const calculateAllDebounced = () => {
     // really calculate all groups
     for (const group in globalLists) {
       globalLists[group] = globalLists[group].filter(element => element.isConnected);
-      calculate(globalLists[group], group);
+      calculate(globalLists[group]);
     }
   }, 50);
 };
