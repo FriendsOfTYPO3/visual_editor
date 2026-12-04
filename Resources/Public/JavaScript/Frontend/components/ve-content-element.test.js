@@ -893,6 +893,70 @@ test('ve-content-area shows the name of a column of a container, and no column o
   await page.close();
 });
 
+test('ve-content-element shows the columns of a container while the keyboard focus is in it, but not the columns of a container in it', async () => {
+  const page = await openPageWithContentAreas(`<button id="before">before</button>${nestedContainers}`);
+
+  // to the edit button in the action bar of the outer container
+  await page.focus('#before');
+  await page.keyboard.press('Tab');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getColumnVisibility(page), ['visible', 'hidden']);
+  await page.close();
+});
+
+test('ve-content-element hides the columns of a container when the focus leaves it', async () => {
+  const page = await openPageWithContentAreas(`<button id="before">before</button>${nestedContainers}`);
+
+  await page.focus('#before');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await leaveWithMouse(page);
+
+  assert.deepEqual(await getColumnVisibility(page), ['hidden', 'hidden']);
+  await page.close();
+});
+
+test('ve-content-element puts a stripe in the color for containers only on the action bar of a container', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+
+  await page.hover('#childText');
+  const stripes = await page.evaluate(async () => Promise.all(['outer', 'child'].map(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    return getComputedStyle(element.shadowRoot.querySelector('.action-bar')).boxShadow;
+  })));
+
+  assert.deepEqual(stripes, ['rgb(194, 65, 12) 3px 0px 0px 0px inset', 'rgba(0, 0, 0, 0) 0px 0px 0px 0px']);
+  await page.close();
+});
+
+test('a site changes the color of containers and their columns with a custom property', async () => {
+  const page = await openPageWithContentAreas(`<style>:root {--ve-container-accent: rgb(0, 128, 0);}</style>${nestedContainers}`);
+
+  await page.hover('#outerText');
+  const colors = await page.evaluate(async () => {
+    const element = document.getElementById('outer');
+    const area = document.getElementById('outerColumn');
+    await element.updateComplete;
+    await area.updateComplete;
+    return {
+      frame: getComputedStyle(element.shadowRoot.querySelector('.frame')).backgroundImage.match(/rgb\([^)]*\)/)[0],
+      stripe: getComputedStyle(element.shadowRoot.querySelector('.action-bar')).boxShadow,
+      column: getComputedStyle(area.shadowRoot.querySelector('.column')).outlineColor,
+      name: getComputedStyle(area.shadowRoot.querySelector('.column-name')).backgroundColor,
+    };
+  });
+
+  assert.deepEqual(colors, {
+    frame: 'rgb(0, 128, 0)',
+    stripe: 'rgb(0, 128, 0) 3px 0px 0px 0px inset',
+    column: 'rgb(0, 128, 0)',
+    name: 'rgb(0, 128, 0)',
+  });
+  await page.close();
+});
+
 /**
  * @param {import('playwright').Page} page
  * @returns {Promise<{frame: number[], host: number[], field: number[]}>} left, top, right and bottom of each
