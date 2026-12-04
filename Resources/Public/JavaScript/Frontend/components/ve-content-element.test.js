@@ -1238,3 +1238,16 @@ test('ve-content-element keeps the drop lines in the gaps when an element change
   assert.deepEqual(gapAndLine, {gap: [250, 270], line: 260});
   await page.close();
 });
+
+test('ve-content-element asks before it copies, when the Ctrl key is pressed while it is dropped at the nearest line', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await page.keyboard.down('Control');
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await page.locator('.test-modal').waitFor({timeout: 1000});
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
