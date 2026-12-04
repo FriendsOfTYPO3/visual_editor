@@ -790,7 +790,8 @@ export class VeContentElement extends LitElement {
       backdrop-filter: blur(8px);
       color: var(--ve-button-color);
       border: 0;
-      padding: 3px 4px;
+      /* the space of auto-no-overlap.js moves the buttons up, away from a different action bar that covers them */
+      padding: 3px 4px calc(var(--auto-no-overlap-padding, 0px) + 4px);
       /* as round as the buttons of the backend, the bottom edge sits on the frame */
       border-radius: var(--ve-button-radius) var(--ve-button-radius) 0 0;
       /* the spotlight cuts the bar out exactly: any padding would show as a light border around it */
@@ -838,6 +839,8 @@ export class VeContentElement extends LitElement {
     .action-bar.inside {
       top: var(--_ve-action-bar-top, 0px);
       bottom: auto;
+      /* the top edge stays at its position, so the space of auto-no-overlap.js moves the buttons down */
+      padding: calc(var(--auto-no-overlap-padding, 0px) + 3px) 4px 4px;
       border-radius: 0 0 var(--ve-button-radius) var(--ve-button-radius);
       --_ve-cutout-round: bottom;
     }
