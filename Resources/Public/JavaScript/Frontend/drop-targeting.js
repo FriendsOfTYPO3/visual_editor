@@ -3,6 +3,9 @@
  * not have to hit a drop zone. The drop zones of the innermost content area under the pointer come first: an element
  * dragged over a column of a container goes into that column.
  *
+ * Lines that lie on top of each other are spread one below the other (coincident-lines.js). Near such a group, the
+ * nearest line of the group is the target, also when it is not in the content area under the pointer.
+ *
  * usage:
  * ```js
  *    // inside dragStart event handler:
@@ -10,8 +13,18 @@
  * ```
  */
 
+import {LINE_SPREAD, NO_SHIFT, spreadCoincidentLines} from './components/ve-drop-zone/coincident-lines.js';
+import {sortTheNodesThroughTheShadowRootsAndSlots} from './sort-the-nodes-through-the-shadow-roots-and-slots.js';
+
 /** @type {Set<import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone>} */
 const dropZones = new Set();
+
+/**
+ * The drop zones in the order of the document, see spreadLines()
+ *
+ * @type {import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone[]}
+ */
+let orderedDropZones = [];
 
 /**
  * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone} dropZone
@@ -35,6 +48,7 @@ export function unregisterDropZone(dropZone) {
  * @property {object} area the content area the dragged element goes into
  * @property {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').Rect} areaRect
  * @property {number} areaDepth how many content areas the area is in
+ * @property {number|string|null} [group] the lines of a group lie on top of each other before they are spread
  */
 
 /**
@@ -54,9 +68,84 @@ function distance(rect, x, y) {
  * @param {DropCandidate<T>[]} candidates
  * @param {number} x
  * @param {number} y
+ * @returns {DropCandidate<T>|null}
+ */
+function findNearest(candidates, x, y) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const candidate of candidates) {
+    const candidateDistance = distance(candidate.line, x, y);
+    if (candidateDistance < nearestDistance) {
+      nearest = candidate;
+      nearestDistance = candidateDistance;
+    }
+  }
+  return nearest;
+}
+
+/**
+ * The band of a group: from half the spacing above its top line to half the spacing below its bottom line, as wide as
+ * its lines together.
+ *
+ * @template T
+ * @param {DropCandidate<T>[]} candidates
+ * @returns {Map<number|string, import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').Rect>}
+ */
+function getBandsOfGroups(candidates) {
+  const bands = new Map();
+  for (const candidate of candidates) {
+    const group = candidate.group ?? null;
+    if (group === null) {
+      continue;
+    }
+    const middle = candidate.line.top + candidate.line.height / 2;
+    const band = bands.get(group) ?? {left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity};
+    band.left = Math.min(band.left, candidate.line.left);
+    band.right = Math.max(band.right, candidate.line.right);
+    band.top = Math.min(band.top, middle - LINE_SPREAD.spacing / 2);
+    band.bottom = Math.max(band.bottom, middle + LINE_SPREAD.spacing / 2);
+    bands.set(group, band);
+  }
+  return bands;
+}
+
+/**
+ * @template T
+ * @param {DropCandidate<T>[]} candidates
+ * @param {number} x
+ * @param {number} y
+ * @returns {DropCandidate<T>[]} the lines of the groups whose band the pointer is in
+ */
+function getLinesOfGroupsUnderPointer(candidates, x, y) {
+  const bands = getBandsOfGroups(candidates);
+  const lines = [];
+  for (const candidate of candidates) {
+    const band = bands.get(candidate.group ?? null);
+    if (!band) {
+      continue;
+    }
+    if (distance(band, x, y) > 0) {
+      continue;
+    }
+    lines.push(candidate);
+  }
+  return lines;
+}
+
+/**
+ * @template T
+ * @param {DropCandidate<T>[]} candidates in the order of the document: of two lines at the same distance, the first one
+ *   is the target
+ * @param {number} x
+ * @param {number} y
  * @returns {T|null}
  */
 export function findDropTarget(candidates, x, y) {
+  const linesOfGroups = getLinesOfGroupsUnderPointer(candidates, x, y);
+  if (linesOfGroups.length > 0) {
+    return findNearest(linesOfGroups, x, y).dropZone;
+  }
+
   let innermost = null;
   for (const candidate of candidates) {
     if (distance(candidate.areaRect, x, y) > 0) {
@@ -68,17 +157,7 @@ export function findDropTarget(candidates, x, y) {
     innermost = candidate;
   }
   const pool = innermost ? candidates.filter(candidate => candidate.area === innermost.area) : candidates;
-
-  let nearest = null;
-  let nearestDistance = Infinity;
-  for (const candidate of pool) {
-    const candidateDistance = distance(candidate.line, x, y);
-    if (candidateDistance < nearestDistance) {
-      nearest = candidate;
-      nearestDistance = candidateDistance;
-    }
-  }
-  return nearest?.dropZone ?? null;
+  return findNearest(pool, x, y)?.dropZone ?? null;
 }
 
 /**
@@ -100,7 +179,7 @@ function getDepth(area) {
  * @returns {DropCandidate<import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone>}
  */
 function createCandidate(area, line, dropZone) {
-  return {dropZone, line, area, areaRect: area.getBoundingClientRect(), areaDepth: getDepth(area)};
+  return {dropZone, line, area, areaRect: area.getBoundingClientRect(), areaDepth: getDepth(area), group: dropZone?.shift.group ?? null};
 }
 
 /**
@@ -110,8 +189,11 @@ function createCandidate(area, line, dropZone) {
 function getCandidates(draggedElement) {
   // the dragged element itself: the editor sees no line and can drop it on its own place
   const candidates = [createCandidate(draggedElement.parentElement, draggedElement.getBoundingClientRect(), null)];
-  for (const dropZone of dropZones) {
+  for (const dropZone of orderedDropZones) {
     if (!dropZone.show) {
+      continue;
+    }
+    if (!dropZones.has(dropZone)) {
       continue;
     }
     const line = dropZone.getLineRect();
@@ -127,10 +209,33 @@ function getCandidates(draggedElement) {
   return candidates;
 }
 
+/**
+ * Spreads the lines that lie on top of each other one below the other, in the order of the document.
+ */
+function spreadLines() {
+  orderedDropZones = sortTheNodesThroughTheShadowRootsAndSlots([...dropZones]);
+  const spreadDropZones = [];
+  const lines = [];
+  for (const dropZone of orderedDropZones) {
+    const line = dropZone.getHorizontalLine();
+    if (!line) {
+      dropZone.shift = NO_SHIFT;
+      continue;
+    }
+    spreadDropZones.push(dropZone);
+    lines.push({...line, depth: getDepth(dropZone.contentArea)});
+  }
+  const shifts = spreadCoincidentLines(lines);
+  for (const [index, dropZone] of spreadDropZones.entries()) {
+    dropZone.shift = shifts[index];
+  }
+}
+
 function updatePlacements() {
   for (const dropZone of dropZones) {
     dropZone.updatePlacement();
   }
+  spreadLines();
 }
 
 /**
@@ -189,6 +294,8 @@ export function initDropTargeting(event) {
     setTarget(null);
   };
 
+  // the drop zones placed their lines when the drag started
+  spreadLines();
   window.addEventListener('dragover', onDragOver);
   window.addEventListener('drop', onDrop);
   // the line of a drop zone is in the gap between the element of the drop zone and the next element

@@ -60,3 +60,45 @@ test('findDropTarget finds no target when the pointer is nearest to the place of
   assert.equal(findDropTarget(withDraggedCard, 500, 360), null);
   assert.equal(findDropTarget(withDraggedCard, 500, 395), 'after card');
 });
+
+// A full width container B with one column on a full width container C with two columns, without space between them.
+// The lines on the border of B and C lie on top of each other before drop-targeting.js spreads them, in the order of
+// the document: the end of the column of B, the line after B, the start of the columns of C.
+const columnOfB = {name: 'column of B', rect: rect(0, 100, 1000, 100), depth: 1};
+const leftColumnOfC = {name: 'left column of C', rect: rect(0, 200, 500, 100), depth: 1};
+const rightColumnOfC = {name: 'right column of C', rect: rect(500, 200, 500, 100), depth: 1};
+const border = 'border of B and C';
+
+/**
+ * @param {string} dropZone
+ * @param {{rect: object, depth: number}} area
+ * @param {object} line
+ * @param {string} group
+ */
+function groupedCandidate(dropZone, area, line, group) {
+  return {...candidate(dropZone, area, line), group};
+}
+
+const coincidentCandidates = [
+  groupedCandidate('end of column of B', columnOfB, rect(4, 189, 992, 2), border),
+  groupedCandidate('after B', page, rect(0, 199, 1000, 2), border),
+  groupedCandidate('start of left column of C', leftColumnOfC, rect(4, 209, 492, 2), border),
+  groupedCandidate('start of right column of C', rightColumnOfC, rect(504, 209, 492, 2), border),
+];
+
+test('findDropTarget takes the line of a group nearest to the pointer, also the line after a container that fills the whole width', () => {
+  assert.equal(findDropTarget(coincidentCandidates, 250, 188), 'end of column of B');
+  assert.equal(findDropTarget(coincidentCandidates, 250, 200), 'after B');
+  assert.equal(findDropTarget(coincidentCandidates, 250, 202), 'after B');
+  assert.equal(findDropTarget(coincidentCandidates, 250, 211), 'start of left column of C');
+  assert.equal(findDropTarget(coincidentCandidates, 750, 211), 'start of right column of C');
+});
+
+test('findDropTarget takes the first line in the order of the document when two lines of a group are at the same distance', () => {
+  assert.equal(findDropTarget(coincidentCandidates, 250, 195), 'end of column of B');
+});
+
+test('findDropTarget takes the drop zones of the column under the pointer outside of a group', () => {
+  assert.equal(findDropTarget(coincidentCandidates, 250, 160), 'end of column of B');
+  assert.equal(findDropTarget(coincidentCandidates, 250, 240), 'start of left column of C');
+});

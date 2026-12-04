@@ -10,6 +10,7 @@ import {confirmInModal} from '@typo3/visual-editor/Frontend/confirm-in-modal';
 import {registerDropZone, unregisterDropZone} from '@typo3/visual-editor/Frontend/drop-targeting';
 import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel, getVariantText} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
 import {placeLabel, placeLineAfter, placeLineAtStart} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line';
+import {NO_SHIFT} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/coincident-lines';
 
 // the label on the line of the target: shorter variants of the text before a smaller font
 const LABEL = {
@@ -55,6 +56,7 @@ export class VeDropZone extends LitElement {
     show: {type: Boolean, state: true, attribute: false},
     isTarget: {type: Boolean, state: true, attribute: false},
     placement: {type: Object, state: true, attribute: false},
+    shift: {type: Object, state: true, attribute: false},
     error: {type: String, state: true, attribute: false},
     labelFit: {type: Object, state: true, attribute: false},
   };
@@ -130,6 +132,7 @@ export class VeDropZone extends LitElement {
     super();
     this.isTarget = false;
     this.placement = null;
+    this.shift = NO_SHIFT;
     this.labelFit = {
       variant: 'full',
       fontSize: LABEL.fontSize,
@@ -163,6 +166,10 @@ export class VeDropZone extends LitElement {
     }
     if (changedProperties.has('placement')) {
       this.labelFit = this.#fitLabel();
+      return;
+    }
+    if (changedProperties.has('shift')) {
+      this.labelFit = this.#fitLabel();
     }
   }
 
@@ -175,6 +182,10 @@ export class VeDropZone extends LitElement {
       return;
     }
     if (changedProperties.has('placement')) {
+      this.placeLabel();
+      return;
+    }
+    if (changedProperties.has('shift')) {
       this.placeLabel();
     }
   }
@@ -207,6 +218,21 @@ export class VeDropZone extends LitElement {
    */
   getLineRect() {
     return this.shadowRoot?.querySelector('.dropArea')?.getBoundingClientRect() ?? null;
+  }
+
+  /**
+   * @return {{y: number, left: number, right: number}|null} the horizontal line on the screen, without its shift
+   */
+  getHorizontalLine() {
+    if (!this.show) {
+      return null;
+    }
+    if (this.placement?.shape !== 'horizontal') {
+      return null;
+    }
+    const origin = this.#getOrigin();
+    const left = origin.left + this.placement.left;
+    return {y: origin.top + this.placement.top, left, right: left + this.placement.width};
   }
 
   /**
@@ -307,8 +333,7 @@ export class VeDropZone extends LitElement {
   #place() {
     const host = this.getRootNode().host;
     const hostRect = host.getBoundingClientRect();
-    // the line is positioned in the padding box of the host
-    const origin = {left: hostRect.left + host.clientLeft, top: hostRect.top + host.clientTop};
+    const origin = this.#getOrigin();
     const elements = [...this.contentArea.children].filter(isShownContentElement);
     const rectOf = element => element?.getBoundingClientRect() ?? null;
 
@@ -317,6 +342,31 @@ export class VeDropZone extends LitElement {
     }
     const index = elements.indexOf(host);
     return placeLineAfter(origin, hostRect, rectOf(elements[index + 1]), rectOf(elements[index - 1]));
+  }
+
+  /**
+   * @return {{left: number, top: number}} the corner of the padding box of the host, the line is positioned in it
+   */
+  #getOrigin() {
+    const host = this.getRootNode().host;
+    const hostRect = host.getBoundingClientRect();
+    return {left: hostRect.left + host.clientLeft, top: hostRect.top + host.clientTop};
+  }
+
+  /**
+   * @return {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').DropLinePlacement|null} the
+   *   placement with the shift of a horizontal line, see coincident-lines.js
+   */
+  #getShiftedPlacement() {
+    if (this.placement?.shape !== 'horizontal') {
+      return this.placement;
+    }
+    return {
+      ...this.placement,
+      left: this.placement.left + this.shift.left,
+      top: this.placement.top + this.shift.top,
+      width: this.placement.width - this.shift.left - this.shift.right,
+    };
   }
 
   /**
@@ -343,7 +393,8 @@ export class VeDropZone extends LitElement {
    * @return {number} as wide as a horizontal line, but at least LABEL.minWidth, and not wider than the screen
    */
   #getLabelMaxWidth() {
-    const lineWidth = this.placement?.shape === 'vertical' ? 0 : this.placement?.width ?? 0;
+    const placement = this.#getShiftedPlacement();
+    const lineWidth = placement?.shape === 'vertical' ? 0 : placement?.width ?? 0;
     const screenWidth = document.documentElement.clientWidth - LABEL.screenMargin * 2;
     return Math.min(Math.max(lineWidth, LABEL.minWidth), screenWidth);
   }
@@ -361,7 +412,8 @@ export class VeDropZone extends LitElement {
       return html`
         <ve-error text="${this.error}"></ve-error>`;
     }
-    const shape = this.placement?.shape ?? 'horizontal';
+    const placement = this.#getShiftedPlacement();
+    const shape = placement?.shape ?? 'horizontal';
     const classes = {
       dropArea: true,
       visible: this.show,
@@ -369,10 +421,10 @@ export class VeDropZone extends LitElement {
       [shape]: true,
     };
     const position = {
-      left: px(this.placement?.left),
-      top: px(this.placement?.top),
-      width: px(this.placement?.width),
-      height: px(this.placement?.height),
+      left: px(placement?.left),
+      top: px(placement?.top),
+      width: px(placement?.width),
+      height: px(placement?.height),
     };
 
     const labelParts = this.getVisibleLabelParts();

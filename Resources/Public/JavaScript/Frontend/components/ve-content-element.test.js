@@ -1389,6 +1389,127 @@ test('ve-content-element removes the drop lines and does not move when the edito
 });
 
 /**
+ * A container without padding and space between its columns, at the full width of the screen. The columns are at the
+ * top and at the bottom of the container, the elements fill the columns.
+ *
+ * @param {number} uid
+ * @param {[number, number[]][]} columns the colPos and the uids of the elements of each column
+ * @returns {string}
+ */
+function tightContainer(uid, columns) {
+  const areas = columns.map(([colPos, uids]) => `
+    <div style="flex: 1;">
+      <ve-content-area id="column${uid}-${colPos}" colPos="${colPos}" columnName="Column ${colPos}" target="1" tx_container_parent="${uid}">
+        ${uids.map(child => draggableElement(child, {colPos, style: 'height: 60px;'})).join('')}
+      </ve-content-area>
+    </div>`);
+  return `
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="0" elementName="Container ${uid}" canModifyRecord canBeMoved style="display: block;">
+      <div style="display: flex;">${areas.join('')}</div>
+      <p id="text${uid}" style="position: absolute; top: 0; right: 0; margin: 0;">Container ${uid}</p>
+    </ve-content-element>`;
+}
+
+// element 1 (50px..130px), container 2 with two columns (150px..210px), container 5 with one column (210px..270px) and
+// element 7 (270px..350px), at the full width of the screen and without space between them
+const tightContainers = `
+  <div style="margin-top: 50px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${tightContainer(2, [[200, [3]], [201, [4]]])}
+      ${tightContainer(5, [[200, [6]]])}
+      ${draggableElement(7, {style: 'height: 80px;'})}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{name: string, top: number, left: number, right: number, isTarget: boolean}[]>} the visible drop lines
+ */
+async function getDropLines(page) {
+  return page.evaluate(async () => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone);
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return dropZones.filter(dropZone => dropZone.show).map((dropZone) => {
+      const host = dropZone.getRootNode().host;
+      const line = dropZone.getLineRect();
+      return {
+        name: `${dropZone.isTop ? 'start of' : 'after'} ${host.id}`,
+        top: Math.round(line.top + line.height / 2),
+        left: Math.round(line.left),
+        right: Math.round(line.right),
+        isTarget: dropZone.isTarget,
+      };
+    });
+  });
+}
+
+/**
+ * Moves the mouse to the point while the content element is dragged.
+ *
+ * @param {import('playwright').Page} page
+ * @param {{x: number, y: number}} point
+ * @returns {Promise<string|undefined>} the name of the drop line of the target, see getDropLines()
+ */
+async function moveDragTo(page, point) {
+  await page.mouse.move(point.x, point.y + 1);
+  await page.mouse.move(point.x, point.y);
+  return (await getDropLines(page)).find(line => line.isTarget)?.name;
+}
+
+test('ve-drop-zone draws the drop lines on the border of two containers one below the other, in the order of the document', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 200, y: 400});
+  const lines = (await getDropLines(page)).filter(line => line.top > 190 && line.top < 230).sort((a, b) => a.top - b.top || a.left - b.left);
+  await page.mouse.up();
+
+  assert.deepEqual(lines.map(({name, top}) => ({name, top})), [
+    {name: 'after tt_content:3', top: 200},
+    {name: 'after tt_content:4', top: 200},
+    {name: 'after tt_content:2', top: 210},
+    {name: 'start of column5-200', top: 220},
+  ]);
+  await page.close();
+});
+
+test('ve-content-element reaches each drop line on the border of two containers when the mouse moves a few pixels', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 200, y: 400});
+  const targets = [];
+  for (const point of [{x: 200, y: 199}, {x: 600, y: 199}, {x: 200, y: 210}, {x: 600, y: 221}, {x: 200, y: 266}, {x: 200, y: 274}]) {
+    targets.push(await moveDragTo(page, point));
+  }
+  await page.mouse.up();
+
+  assert.deepEqual(targets, [
+    'after tt_content:3',
+    'after tt_content:4',
+    'after tt_content:2',
+    'start of column5-200',
+    'after tt_content:6',
+    'after tt_content:5',
+  ]);
+  await page.close();
+});
+
+test('ve-content-element moves to the line after a container that fills the whole width of the screen', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 210});
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'column5-200']), {
+    'area': ['tt_content:2', 'tt_content:1', 'tt_content:5', 'tt_content:7'],
+    'column5-200': ['tt_content:6'],
+  });
+  await page.close();
+});
+
+/**
  * @param {{width: number, elementName?: string, columnName: string, fontFamily?: string}} options
  * @returns {string}
  */
