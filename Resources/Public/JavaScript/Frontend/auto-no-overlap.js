@@ -71,15 +71,22 @@ function isFadingOut(element) {
 }
 
 /**
+ * An element under the mouse keeps its position, so that it does not move away from the mouse. The other elements
+ * still move away from it.
+ *
+ * @param element {HTMLElement}
+ * @return {boolean}
+ */
+function isUnderMouse(element) {
+  return element.matches(':hover');
+}
+
+/**
  * @param list {HTMLElement[]}
  */
 function calculate(list) {
   const orderedList = sortTheNodesThroughTheShadowRootsAndSlots(list)
     .reverse()
-    .filter((element) => {
-      // Filter out all elements that are currently being hovered over, so that their position does not change.
-      return !element.matches(':hover');
-    })
     .filter(element => !isFadingOut(element));
   if (orderedList.length === 0) {
     return;
@@ -89,6 +96,9 @@ function calculate(list) {
     // if (group === 've-drop-zone') {
     //   htmlElement.innerHTML = '' + (index--); // only for debugging
     // }
+    if (isUnderMouse(htmlElement)) {
+      continue;
+    }
     htmlElement.style.setProperty('--auto-no-overlap-padding', '0px');
   }
   for (const htmlElementIndex in orderedList) {
@@ -99,6 +109,9 @@ function calculate(list) {
     //   debugger;
     // }
     for (const concealedElement of listOfConcealedElements) {
+      if (isUnderMouse(concealedElement)) {
+        continue;
+      }
       const requiredPadding = concealedElement.getBoundingClientRect().top - htmlElement.getBoundingClientRect().top + concealedElement.getBoundingClientRect().height;
 
       const currentPadding = parseFloat(concealedElement.style.getPropertyValue('--auto-no-overlap-padding')) || 0;

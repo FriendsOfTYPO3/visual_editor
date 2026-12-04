@@ -879,6 +879,26 @@ test('ve-content-element shows no empty area below the buttons of its container 
   await page.close();
 });
 
+test('ve-content-element keeps the action bar of its container above its own action bar while the mouse is on its action bar', async () => {
+  const page = await openPage(elementFlushInContainer);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#childText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  const actionBar = await getActionBar(page, 'child');
+  await page.mouse.move(100, (actionBar.top + actionBar.bottom) / 2);
+  // a different size of the window calculates the positions of the action bars again
+  await page.setViewportSize({width: 790, height: 600});
+  await page.waitForTimeout(500);
+  const child = await getActionBarRow(page, 'child');
+  const parent = await getActionBarRow(page, 'parent');
+
+  assert.ok(parent.rowBottom <= child.rowTop, `the buttons of the action bars overlap: ${JSON.stringify({child, parent})}`);
+  await page.close();
+});
+
 const nestedElements = `
   <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
     <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>
