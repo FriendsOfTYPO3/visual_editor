@@ -1,4 +1,4 @@
-import {css, html, LitElement} from 'lit';
+import {css, html, LitElement, render} from 'lit';
 import {lll} from '@typo3/core/lit-helper.js';
 import {classMap} from 'lit/directives/class-map.js';
 import {styleMap} from 'lit/directives/style-map.js';
@@ -8,12 +8,13 @@ import {flipInsertBefore} from '@typo3/visual-editor/Frontend/flip-insert-before
 import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handler-store';
 import {confirmInModal} from '@typo3/visual-editor/Frontend/confirm-in-modal';
 import {registerDropZone, unregisterDropZone} from '@typo3/visual-editor/Frontend/drop-targeting';
-import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
+import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel, getVariantText} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
 import {placeLabel, placeLineAfter, placeLineAtStart} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line';
 
 // the label on the line of the target: shorter variants of the text before a smaller font
 const LABEL = {
-  maxWidth: 320,
+  // as wide as the line, but at least this wide, also on a vertical line
+  minWidth: 320,
   paddingInline: 10,
   fontSize: 13,
   minFontSize: 12,
@@ -153,13 +154,27 @@ export class VeDropZone extends LitElement {
   }
 
   willUpdate(changedProperties) {
-    if (changedProperties.has('isTarget') && this.isTarget) {
+    if (!this.isTarget) {
+      return;
+    }
+    if (changedProperties.has('isTarget')) {
+      this.labelFit = this.#fitLabel();
+      return;
+    }
+    if (changedProperties.has('placement')) {
       this.labelFit = this.#fitLabel();
     }
   }
 
   updated(changedProperties) {
-    if (changedProperties.has('isTarget') && this.isTarget) {
+    if (!this.isTarget) {
+      return;
+    }
+    if (changedProperties.has('isTarget')) {
+      this.placeLabel();
+      return;
+    }
+    if (changedProperties.has('placement')) {
       this.placeLabel();
     }
   }
@@ -308,13 +323,37 @@ export class VeDropZone extends LitElement {
    * @return {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelFit}
    */
   #fitLabel() {
-    return fitDropZoneLabel(this.getLabelVariants(), {
-      availableWidth: Math.min(LABEL.maxWidth, window.innerWidth) - LABEL.paddingInline * 2,
+    const variants = this.getLabelVariants();
+    const partsOfText = new Map(variants.map(variant => [getVariantText(variant), variant.parts]));
+    const fit = fitDropZoneLabel(variants, {
+      availableWidth: this.#getLabelMaxWidth() - LABEL.paddingInline * 2,
       availableHeight: LABEL.fontSize * DROP_ZONE_LABEL_FIT_DEFAULTS.lineHeight,
-      measureText: (text, fontSize) => this.measureLabelText(text, fontSize),
+      measureText: (text, fontSize) => this.measureLabelParts(partsOfText.get(text), fontSize),
       maxFontSize: LABEL.fontSize,
       minFontSize: LABEL.minFontSize,
     });
+    if (!fit.hidden) {
+      return fit;
+    }
+    // no variant fits: the shortest one is cut
+    return {variant: variants.at(-1).name, fontSize: LABEL.minFontSize, lineCount: 1, hidden: false};
+  }
+
+  /**
+   * @return {number} as wide as a horizontal line, but at least LABEL.minWidth, and not wider than the screen
+   */
+  #getLabelMaxWidth() {
+    const lineWidth = this.placement?.shape === 'vertical' ? 0 : this.placement?.width ?? 0;
+    const screenWidth = document.documentElement.clientWidth - LABEL.screenMargin * 2;
+    return Math.min(Math.max(lineWidth, LABEL.minWidth), screenWidth);
+  }
+
+  /**
+   * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelPart[]} parts
+   * @return {import('lit').TemplateResult[]}
+   */
+  #renderLabelParts(parts) {
+    return parts.map((part, index) => html`${index > 0 ? ' ' : ''}${part.type === 'value' ? html`<b>${part.text}</b>` : html`<small>${part.text}</small>`}`);
   }
 
   render() {
@@ -341,16 +380,14 @@ export class VeDropZone extends LitElement {
       'font-size': `${this.labelFit.fontSize}px`,
       'line-height': `${DROP_ZONE_LABEL_FIT_DEFAULTS.lineHeight}`,
       'padding-inline': `${LABEL.paddingInline}px`,
-      'max-width': `${LABEL.maxWidth}px`,
+      'max-width': `${this.#getLabelMaxWidth()}px`,
     };
 
     return html`
       <div class=${classMap(classes)} style=${styleMap(position)}>
         ${this.isTarget && !this.labelFit.hidden ?
           html`
-            <span class="label" style=${styleMap(labelStyles)}>
-              ${labelParts.map((part, index) => html`${index > 0 ? ' ' : ''}${part.type === 'value' ? html`<b>${part.text}</b>` : html`<small>${part.text}</small>`}`)}
-            </span>`
+            <span class="label" style=${styleMap(labelStyles)}>${this.#renderLabelParts(labelParts)}</span>`
           : ''}
       </div>
     `;
@@ -453,8 +490,20 @@ export class VeDropZone extends LitElement {
       animation: label-in 0.15s ease-out;
     }
 
-    .label b {
+    .label b,
+    .labelProbe b {
       font-weight: 600;
+    }
+
+    /* measures the text of the label in the font of the page, see measureLabelParts() */
+    .labelProbe {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: max-content;
+      white-space: nowrap;
+      visibility: hidden;
+      pointer-events: none;
     }
 
     @keyframes label-in {
@@ -610,15 +659,19 @@ export class VeDropZone extends LitElement {
   }
 
   /**
-   * @param text {String}
-   * @param fontSize {number}
-   * @return {number}
+   * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelPart[]} parts
+   * @param {number} fontSize
+   * @return {number} the width of the text of the label, in the font of the page and with the bold parts
    */
-  measureLabelText(text, fontSize) {
-    this.textMeasureCanvas ??= document.createElement('canvas');
-    const context = this.textMeasureCanvas.getContext('2d');
-    context.font = `${fontSize}px sans-serif`;
-    return context.measureText(text).width;
+  measureLabelParts(parts, fontSize) {
+    if (!this.labelProbe) {
+      this.labelProbe = document.createElement('span');
+      this.labelProbe.className = 'labelProbe';
+      this.shadowRoot.append(this.labelProbe);
+    }
+    this.labelProbe.style.fontSize = `${fontSize}px`;
+    render(this.#renderLabelParts(parts), this.labelProbe);
+    return this.labelProbe.getBoundingClientRect().width;
   }
 }
 

@@ -1257,12 +1257,12 @@ test('ve-content-element asks before it copies, when the Ctrl key is pressed whi
 
 /**
  * @param {number} uid
- * @param {{colPos?: number, style?: string, content?: string}} options
+ * @param {{colPos?: number, style?: string, content?: string, elementName?: string}} options
  * @returns {string}
  */
-function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>'} = {}) {
+function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>', elementName = `Text ${uid}`} = {}) {
   return `
-    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" elementName="Text ${uid}" canModifyRecord canBeMoved style="display: block; ${style}">
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" elementName="${elementName}" canModifyRecord canBeMoved style="display: block; ${style}">
       <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
       ${content}
     </ve-content-element>`;
@@ -1368,5 +1368,86 @@ test('ve-content-element removes the drop lines and does not move when the edito
   assert.deepEqual(whileDragged, {visibleLines: 2, targets: 1, dragged: 1});
   assert.deepEqual(await getDragState(page), {visibleLines: 0, targets: 0, dragged: 0});
   assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
+ * @param {{width: number, elementName?: string, columnName: string, fontFamily?: string}} options
+ * @returns {string}
+ */
+function elementsWithNames({width, elementName, columnName, fontFamily = 'serif'}) {
+  return `
+    <div style="margin: 50px; width: ${width}px; font-family: ${fontFamily};">
+      <ve-content-area id="area" colPos="0" columnName="${columnName}" target="1">
+        ${[1, 2, 3].map(uid => draggableElement(uid, {elementName})).join('')}
+      </ve-content-area>
+    </div>
+    <div style="height: 400px;"></div>`;
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{text: string, isCut: boolean, left: number, right: number, line: {left: number, right: number}}|null>}
+ */
+async function getLabelOfTarget(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    const target = dropZones.find(dropZone => dropZone.isTarget);
+    await target.updateComplete;
+    const label = target.shadowRoot.querySelector('.label');
+    if (!label) {
+      return null;
+    }
+    const rect = label.getBoundingClientRect();
+    const line = target.getLineRect();
+    return {
+      text: label.textContent.replace(/\s+/g, ' ').trim(),
+      isCut: label.scrollWidth > label.clientWidth,
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      line: {left: Math.round(line.left), right: Math.round(line.right)},
+    };
+  });
+}
+
+test('ve-drop-zone shows the whole label on a long drop line', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 700, elementName: 'Regular Text Element', columnName: 'Content area'}));
+
+  // below the last element, where the line is 700px long
+  await dragTo(page, 1, {x: 400, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.equal(label.text, 'frontend.after Regular Text Element frontend.inColumn Content area');
+  assert.equal(label.isCut, false);
+  assert.ok(label.right - label.left > 320, `the label is ${label.right - label.left}px wide`);
+  // on the middle of the line
+  assert.equal(label.left + label.right, label.line.left + label.line.right);
+  await page.close();
+});
+
+test('ve-drop-zone fits the label of a drop line in the font of the page, so it is not cut', async () => {
+  // at the largest size, the label is 304px wide in this font, the space on the label is 300px
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 250, columnName: 'Main', fontFamily: 'monospace'}));
+
+  await dragTo(page, 1, {x: 175, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.deepEqual({text: label.text, isCut: label.isCut}, {text: 'frontend.after Text 3 frontend.inColumn Main', isCut: false});
+  await page.close();
+});
+
+test('ve-drop-zone cuts the label of a drop line on a narrow screen, and keeps it on the screen', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 200, elementName: 'Text', columnName: 'Content area with a name that is too long for a narrow screen'}));
+  await page.setViewportSize({width: 300, height: 600});
+
+  await dragTo(page, 1, {x: 150, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.ok(label, 'the label is shown');
+  assert.equal(label.isCut, true);
+  assert.ok(label.left >= 8 && label.right <= 292, `the label is from ${label.left}px to ${label.right}px`);
   await page.close();
 });
