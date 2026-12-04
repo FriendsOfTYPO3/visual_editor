@@ -27,6 +27,17 @@ const LABEL = {
 const px = value => value === undefined ? undefined : `${value}px`;
 
 /**
+ * @param {Element} element a child of a content area
+ * @returns {boolean}
+ */
+function isShownContentElement(element) {
+  if (element.localName !== 've-content-element') {
+    return false;
+  }
+  return !element.classList.contains('ve-hidden');
+}
+
+/**
  * @extends {HTMLElement}
  */
 export class VeDropZone extends LitElement {
@@ -283,8 +294,7 @@ export class VeDropZone extends LitElement {
     const hostRect = host.getBoundingClientRect();
     // the line is positioned in the padding box of the host
     const origin = {left: hostRect.left + host.clientLeft, top: hostRect.top + host.clientTop};
-    const elements = [...this.contentArea.children]
-      .filter(child => child.localName === 've-content-element' && !child.classList.contains('ve-hidden'));
+    const elements = [...this.contentArea.children].filter(isShownContentElement);
     const rectOf = element => element?.getBoundingClientRect() ?? null;
 
     if (this.isTop) {

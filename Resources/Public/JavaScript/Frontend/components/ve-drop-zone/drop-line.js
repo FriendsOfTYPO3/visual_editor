@@ -46,20 +46,17 @@ function isInSameRow(a, b) {
  * @returns {DropLinePlacement}
  */
 export function placeLineAfter(origin, element, next, previous) {
-  const nextInRow = next && isInSameRow(element, next) ? next : null;
-  const previousInRow = previous && isInSameRow(element, previous) ? previous : null;
+  if (next && isInSameRow(element, next)) {
+    // the next element is on the right (left to right) or on the left (right to left)
+    const x = next.left >= element.right - TOLERANCE ?
+      element.right + (next.left - element.right) / 2
+      : element.left - (element.left - next.right) / 2;
+    return {shape: 'vertical', left: x - origin.left, top: element.top - origin.top, height: element.height};
+  }
 
-  if (nextInRow || previousInRow) {
-    let x;
-    if (nextInRow) {
-      // the next element is on the right (left to right) or on the left (right to left)
-      x = nextInRow.left >= element.right - TOLERANCE ?
-        element.right + (nextInRow.left - element.right) / 2
-        : element.left - (element.left - nextInRow.right) / 2;
-    } else {
-      // the last element of a row: on the side away from the previous element
-      x = previousInRow.right <= element.left + TOLERANCE ? element.right : element.left;
-    }
+  if (previous && isInSameRow(element, previous)) {
+    // the last element of a row: on the side away from the previous element
+    const x = previous.right <= element.left + TOLERANCE ? element.right : element.left;
     return {shape: 'vertical', left: x - origin.left, top: element.top - origin.top, height: element.height};
   }
 

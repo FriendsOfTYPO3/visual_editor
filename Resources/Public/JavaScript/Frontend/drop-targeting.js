@@ -59,9 +59,13 @@ function distance(rect, x, y) {
 export function findDropTarget(candidates, x, y) {
   let innermost = null;
   for (const candidate of candidates) {
-    if (distance(candidate.areaRect, x, y) === 0 && (!innermost || candidate.areaDepth > innermost.areaDepth)) {
-      innermost = candidate;
+    if (distance(candidate.areaRect, x, y) > 0) {
+      continue;
     }
+    if (innermost && candidate.areaDepth <= innermost.areaDepth) {
+      continue;
+    }
+    innermost = candidate;
   }
   const pool = innermost ? candidates.filter(candidate => candidate.area === innermost.area) : candidates;
 
@@ -107,9 +111,15 @@ function getCandidates(draggedElement) {
   // the dragged element itself: the editor sees no line and can drop it on its own place
   const candidates = [createCandidate(draggedElement.parentElement, draggedElement.getBoundingClientRect(), null)];
   for (const dropZone of dropZones) {
-    const line = dropZone.show ? dropZone.getLineRect() : null;
+    if (!dropZone.show) {
+      continue;
+    }
+    const line = dropZone.getLineRect();
+    if (!line) {
+      continue;
+    }
     // the line of a drop zone in a hidden element has no box
-    if (!line || (line.width === 0 && line.height === 0)) {
+    if (line.width === 0 && line.height === 0) {
       continue;
     }
     candidates.push(createCandidate(dropZone.contentArea, line, dropZone));
