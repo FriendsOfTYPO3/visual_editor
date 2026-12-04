@@ -55,6 +55,7 @@ export class VeDropZone extends LitElement {
 
     show: {type: Boolean, state: true, attribute: false},
     isTarget: {type: Boolean, state: true, attribute: false},
+    isDimmed: {type: Boolean, state: true, attribute: false},
     placement: {type: Object, state: true, attribute: false},
     shift: {type: Object, state: true, attribute: false},
     error: {type: String, state: true, attribute: false},
@@ -131,6 +132,7 @@ export class VeDropZone extends LitElement {
   constructor() {
     super();
     this.isTarget = false;
+    this.isDimmed = false;
     this.placement = null;
     this.shift = NO_SHIFT;
     this.labelFit = {
@@ -418,6 +420,7 @@ export class VeDropZone extends LitElement {
       dropArea: true,
       visible: this.show,
       isTarget: this.isTarget,
+      dimmed: this.isDimmed,
       [shape]: true,
     };
     const position = {
@@ -501,6 +504,12 @@ export class VeDropZone extends LitElement {
         border: 2px dashed var(--ve-accent);
         border-radius: 4px;
         background: color-mix(in srgb, var(--ve-accent) 6%, transparent);
+      }
+
+      /* a spread line lies on the content, see coincident-lines.js: away from the target, it does not look like
+         struck-through text */
+      &.dimmed {
+        opacity: 0.35;
       }
 
       /* over the other lines, so that no line crosses its label */

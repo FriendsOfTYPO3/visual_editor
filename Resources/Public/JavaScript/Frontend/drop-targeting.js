@@ -256,6 +256,31 @@ function updatePlacements() {
 }
 
 /**
+ * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone} dropZone
+ * @param {number|null} targetGroup
+ * @returns {boolean} true for a spread line in a different group than the target
+ */
+function isAwayFromTarget(dropZone, targetGroup) {
+  if (dropZone.shift.group === null) {
+    return false;
+  }
+  return dropZone.shift.group !== targetGroup;
+}
+
+/**
+ * The spread lines lie on the content. Only the lines of the group of the target show fully, because the editor selects
+ * one of them.
+ *
+ * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone|null} target
+ */
+function dimLinesAwayFromTarget(target) {
+  const targetGroup = target?.shift.group ?? null;
+  for (const dropZone of orderedDropZones) {
+    dropZone.isDimmed = isAwayFromTarget(dropZone, targetGroup);
+  }
+}
+
+/**
  * @param {DragEvent} event the dragstart event
  */
 export function initDropTargeting(event) {
@@ -272,6 +297,7 @@ export function initDropTargeting(event) {
       target.isTarget = false;
     }
     target = dropZone;
+    dimLinesAwayFromTarget(target);
     if (target) {
       target.isTarget = true;
     }
@@ -302,7 +328,10 @@ export function initDropTargeting(event) {
     dropZone?.drop(event);
   };
 
-  const resizeObserver = new ResizeObserver(updatePlacements);
+  const resizeObserver = new ResizeObserver(() => {
+    updatePlacements();
+    dimLinesAwayFromTarget(target);
+  });
 
   const stop = () => {
     window.removeEventListener('dragover', onDragOver);
@@ -313,6 +342,7 @@ export function initDropTargeting(event) {
 
   // the drop zones placed their lines when the drag started
   spreadLines();
+  dimLinesAwayFromTarget(target);
   window.addEventListener('dragover', onDragOver);
   window.addEventListener('drop', onDrop);
   // the line of a drop zone is in the gap between the element of the drop zone and the next element

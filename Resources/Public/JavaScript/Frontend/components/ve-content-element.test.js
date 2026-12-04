@@ -1569,6 +1569,48 @@ test('ve-content-element moves to the line after a container that fills the whol
 });
 
 /**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<Record<string, string>>} the opacity of each visible drop line at the end of its transition, by the
+ *   name of getDropLines()
+ */
+async function getOpacityOfDropLines(page) {
+  return page.evaluate(async () => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone?.show);
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    const lines = dropZones.map(dropZone => dropZone.shadowRoot.querySelector('.dropArea'));
+    await Promise.all(lines.flatMap(line => line.getAnimations().map(animation => animation.finished)));
+    return Object.fromEntries(dropZones.map((dropZone, index) => {
+      const name = `${dropZone.isTop ? 'start of' : 'after'} ${dropZone.getRootNode().host.id}`;
+      return [name, getComputedStyle(lines[index]).opacity];
+    }));
+  });
+}
+
+test('ve-drop-zone dims the spread drop lines away from the target, so that they do not look like struck-through text', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const target = await moveDragTo(page, {x: 400, y: 210});
+  const opacity = await getOpacityOfDropLines(page);
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:2');
+  const names = ['after tt_content:3', 'start of column5-200', 'after tt_content:6', 'after tt_content:5', 'after tt_content:7'];
+  assert.deepEqual(names.map(name => [name, opacity[name]]), [
+    // the group of the target
+    ['after tt_content:3', '0.8'],
+    ['start of column5-200', '0.8'],
+    // the group on the border of container 5 and element 7
+    ['after tt_content:6', '0.35'],
+    ['after tt_content:5', '0.35'],
+    // a line that is not spread
+    ['after tt_content:7', '0.8'],
+  ]);
+  await page.close();
+});
+
+/**
  * @param {{width: number, elementName?: string, columnName: string, fontFamily?: string}} options
  * @returns {string}
  */
