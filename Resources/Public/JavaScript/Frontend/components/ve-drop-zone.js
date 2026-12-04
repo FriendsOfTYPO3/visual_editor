@@ -503,8 +503,10 @@ export class VeDropZone extends LitElement {
         background: color-mix(in srgb, var(--ve-accent) 6%, transparent);
       }
 
+      /* over the other lines, so that no line crosses its label */
       &.isTarget {
         --_thickness: 4px;
+        z-index: 10001;
         opacity: 1;
         background: var(--ve-accent);
         box-shadow: 0 0 0 2px var(--_ve-ring-light);

@@ -1496,6 +1496,53 @@ test('ve-content-element reaches each drop line on the border of two containers 
   await page.close();
 });
 
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{crossingLines: number, coveredPoints: number}>} how many other lines cross the label of the target,
+ *   and at how many points of the label an other element is on top
+ */
+async function getCoverOfLabel(page) {
+  return page.evaluate(() => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone?.show);
+    // the mouse pointer goes through the lines, elementFromPoint() only finds them with pointer events
+    for (const dropZone of dropZones) {
+      dropZone.shadowRoot.append(Object.assign(document.createElement('style'), {textContent: '.dropArea, .label {pointer-events: auto !important;}'}));
+    }
+    const target = dropZones.find(dropZone => dropZone.isTarget);
+    const label = target.shadowRoot.querySelector('.label').getBoundingClientRect();
+    const crossingLines = dropZones.filter((dropZone) => {
+      const line = dropZone.getLineRect();
+      return dropZone !== target && line.bottom > label.top && line.top < label.bottom;
+    }).length;
+    let coveredPoints = 0;
+    // without the round ends of the label
+    for (let x = label.left + label.height; x < label.right - label.height; x += 10) {
+      for (let y = label.top + 0.5; y < label.bottom; y++) {
+        const element = target.shadowRoot.elementFromPoint(x, y);
+        if (!target.shadowRoot.querySelector('.label').contains(element)) {
+          coveredPoints++;
+        }
+      }
+    }
+    return {crossingLines, coveredPoints};
+  });
+}
+
+test('ve-drop-zone draws the label of the target over the other drop lines', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const target = await moveDragTo(page, {x: 400, y: 210});
+  const cover = await getCoverOfLabel(page);
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:2');
+  assert.ok(cover.crossingLines >= 2, `${cover.crossingLines} lines cross the label`);
+  assert.equal(cover.coveredPoints, 0);
+  await page.close();
+});
+
 test('ve-content-element moves to the line after a container that fills the whole width of the screen', async () => {
   const page = await openPageWithDragAndDrop(tightContainers);
 
