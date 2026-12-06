@@ -1389,6 +1389,69 @@ test('ve-content-element removes the drop lines and does not move when the edito
 });
 
 /**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{targets: string[], labels: number}>} the content elements before the lines of the targets, and
+ *   the labels on the lines
+ */
+async function getTargetsAndLabels(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return {
+      targets: dropZones.filter(dropZone => dropZone.isTarget).map(dropZone => dropZone.getRootNode().host.id),
+      labels: dropZones.filter(dropZone => dropZone.shadowRoot.querySelector('.label')).length,
+    };
+  });
+}
+
+// in the TYPO3 backend, the page is in a frame: the mouse leaves the page when it goes over the backend next to it
+const outsideOfPage = {x: -20, y: 380};
+
+test('ve-drop-zone removes the target and its label when the mouse leaves the page, and finds it again when the mouse comes back', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const beforeLeave = await getTargetsAndLabels(page);
+  await moveDragTo(page, outsideOfPage);
+  const outside = await getTargetsAndLabels(page);
+  await moveDragTo(page, {x: 250, y: 380});
+  const back = await getTargetsAndLabels(page);
+  await page.mouse.up();
+
+  assert.deepEqual(beforeLeave, {targets: ['tt_content:3'], labels: 1});
+  assert.deepEqual(outside, {targets: [], labels: 0});
+  assert.deepEqual(back, {targets: ['tt_content:3'], labels: 1});
+  await page.close();
+});
+
+test('ve-drop-zone keeps the target when the mouse goes from element to element on the page in Safari, which gives no relatedTarget', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  // the dragleave event of Safari when the mouse goes from element 3 to the space below it
+  await page.evaluate(() => {
+    document.getElementById('tt_content:3').dispatchEvent(new DragEvent('dragleave', {bubbles: true, composed: true, clientX: 250, clientY: 340}));
+  });
+  const afterLeave = await getTargetsAndLabels(page);
+  await page.mouse.up();
+
+  assert.deepEqual(afterLeave, {targets: ['tt_content:3'], labels: 1});
+  await page.close();
+});
+
+test('ve-content-element does not move when it is dropped after the mouse left the page', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  await moveDragTo(page, outsideOfPage);
+  await page.mouse.up();
+
+  assert.deepEqual(await getDragState(page), {visibleLines: 0, targets: 0, dragged: 0});
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
  * A container without padding and space between its columns, at the full width of the screen. The columns are at the
  * top and at the bottom of the container, the elements fill the columns.
  *

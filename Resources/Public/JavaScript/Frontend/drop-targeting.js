@@ -281,6 +281,44 @@ function dimLinesAwayFromTarget(target) {
 }
 
 /**
+ * A point on the edge counts as outside, because the browser can round a point just outside the edge onto the edge.
+ *
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
+function isInViewport(x, y) {
+  if (x <= 0) {
+    return false;
+  }
+  if (y <= 0) {
+    return false;
+  }
+  if (x >= window.innerWidth) {
+    return false;
+  }
+  if (y >= window.innerHeight) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The browser sends a dragleave event for each element that the pointer leaves. Chromium and Firefox give the element
+ * that the pointer enters as relatedTarget. Safari gives no relatedTarget, then the point tells if the pointer is still
+ * on the page.
+ *
+ * @param {DragEvent} event
+ * @returns {boolean} true when the pointer leaves the page, for example the frame of the page in the TYPO3 backend
+ */
+function isLeavingPage(event) {
+  if (event.relatedTarget) {
+    return false;
+  }
+  return !isInViewport(event.clientX, event.clientY);
+}
+
+/**
  * @param {DragEvent} event the dragstart event
  */
 export function initDropTargeting(event) {
@@ -318,6 +356,18 @@ export function initDropTargeting(event) {
   };
 
   /**
+   * Outside of the page, the browser sends no dragover events, so the line of the target would stay.
+   *
+   * @param {DragEvent} event
+   */
+  const onDragLeave = (event) => {
+    if (!isLeavingPage(event)) {
+      return;
+    }
+    setTarget(null);
+  };
+
+  /**
    * @param {DragEvent} event
    */
   const onDrop = (event) => {
@@ -335,6 +385,7 @@ export function initDropTargeting(event) {
 
   const stop = () => {
     window.removeEventListener('dragover', onDragOver);
+    window.removeEventListener('dragleave', onDragLeave);
     window.removeEventListener('drop', onDrop);
     resizeObserver.disconnect();
     setTarget(null);
@@ -344,6 +395,7 @@ export function initDropTargeting(event) {
   spreadLines();
   dimLinesAwayFromTarget(target);
   window.addEventListener('dragover', onDragOver);
+  window.addEventListener('dragleave', onDragLeave);
   window.addEventListener('drop', onDrop);
   // the line of a drop zone is in the gap between the element of the drop zone and the next element
   for (const dropZone of dropZones) {
