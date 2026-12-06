@@ -76,6 +76,17 @@ function pageHtml(body) {
 </html>`;
 }
 
+// like a module of the TYPO3 backend with the page in a frame, where the doc header lies over the top of the frame
+// when the module scrolls
+const backendHtml = `<!doctype html>
+<html lang="en">
+<head><style>body {margin: 0;}</style></head>
+<body>
+  <iframe src="/" title="Page" style="position: absolute; top: 0; left: 100px; width: 600px; height: 600px; border: 0;"></iframe>
+  <div id="docheader" style="position: absolute; top: 0; left: 0; right: 0; height: 100px; z-index: 1; background: rgb(200, 200, 200);"></div>
+</body>
+</html>`;
+
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
 
@@ -150,6 +161,9 @@ async function resolvePath(path, body) {
   if (path === '/') {
     return {contentType: 'text/html', body: pageHtml(body)};
   }
+  if (path === '/backend') {
+    return {contentType: 'text/html', body: backendHtml};
+  }
   if (path === '/lit-helper.js') {
     return {contentType: 'text/javascript', body: litHelperSource};
   }
@@ -194,10 +208,10 @@ async function openScaledPage(body) {
 
 /**
  * @param {import('playwright').Page} page
- * @param {string} body
- * @returns {Promise<import('playwright').Page>}
+ * @param {string} body of the page with the content elements
+ * @returns {Promise<void>}
  */
-async function openPageIn(page, body) {
+async function serve(page, body) {
   await page.route('http://content-element.test/**', async (route) => {
     const resource = await resolvePath(decodeURIComponent(new URL(route.request().url()).pathname), body);
     if (resource === null) {
@@ -205,6 +219,15 @@ async function openPageIn(page, body) {
     }
     return route.fulfill(resource);
   });
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageIn(page, body) {
+  await serve(page, body);
   await page.goto('http://content-element.test/');
   await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-content-element'));
   return page;
@@ -1130,12 +1153,21 @@ const elementsInColumn = `
  */
 async function openPageWithDragAndDrop(body) {
   const page = await openPage(body);
-  await page.evaluate(() => Promise.all([
+  await importDragAndDrop(page.mainFrame());
+  return page;
+}
+
+/**
+ * @param {import('playwright').Frame} frame
+ * @returns {Promise<void>}
+ */
+async function importDragAndDrop(frame) {
+  await frame.evaluate(() => Promise.all([
+    import('@typo3/visual-editor/Frontend/components/ve-content-element'),
     import('@typo3/visual-editor/Frontend/components/ve-content-area'),
     import('@typo3/visual-editor/Frontend/components/ve-drag-handle'),
     import('@typo3/visual-editor/Frontend/components/ve-drop-zone'),
   ]));
-  return page;
 }
 
 /**
@@ -1143,12 +1175,13 @@ async function openPageWithDragAndDrop(body) {
  *
  * @param {import('playwright').Page} page
  * @param {number} uid
- * @param {{x: number, y: number}} point
+ * @param {{x: number, y: number}} point in the viewport of the page
+ * @param {import('playwright').Frame} frame that shows the content element
  * @returns {Promise<void>}
  */
-async function dragTo(page, uid, point) {
-  await page.hover(`#text${uid}`);
-  const handle = await page.locator(`ve-drag-handle[uid="${uid}"]`).boundingBox();
+async function dragTo(page, uid, point, frame = page.mainFrame()) {
+  await frame.hover(`#text${uid}`);
+  const handle = await frame.locator(`ve-drag-handle[uid="${uid}"]`).boundingBox();
   await page.mouse.move(handle.x + 10, handle.y + handle.height / 2);
   await page.mouse.down();
   await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
@@ -1436,6 +1469,45 @@ test('ve-drop-zone keeps the target when the mouse goes from element to element 
   await page.mouse.up();
 
   assert.deepEqual(afterLeave, {targets: ['tt_content:3'], labels: 1});
+  await page.close();
+});
+
+/**
+ * Opens the page in a frame of the TYPO3 backend, see backendHtml.
+ *
+ * @param {string} body
+ * @returns {Promise<{page: import('playwright').Page, frame: import('playwright').Frame}>}
+ */
+async function openPageInBackend(body) {
+  const page = await browser.newPage({viewport: {width: 800, height: 600}});
+  await serve(page, body);
+  // the load event of the backend waits for the page in the frame
+  await page.goto('http://content-element.test/backend');
+  const frame = page.frame({url: 'http://content-element.test/'});
+  await importDragAndDrop(frame);
+  return {page, frame};
+}
+
+test('ve-drop-zone removes the target and its label when the mouse goes onto a part of the backend over the frame of the page', async () => {
+  const {page, frame} = await openPageInBackend(elementsInColumn);
+
+  // the frame starts 100px from the left: near the line after element 1, at 140px in the frame
+  await dragTo(page, 3, {x: 350, y: 140}, frame);
+  const beforeLeave = await getTargetsAndLabels(frame);
+  // on the doc header, over element 1 in the frame
+  await page.mouse.move(350, 60, {steps: 5});
+  await page.mouse.move(350, 61);
+  await page.mouse.move(350, 60);
+  const onBackend = await getTargetsAndLabels(frame);
+  await page.mouse.move(350, 140, {steps: 5});
+  await page.mouse.move(350, 141);
+  await page.mouse.move(350, 140);
+  const back = await getTargetsAndLabels(frame);
+  await page.mouse.up();
+
+  assert.deepEqual(beforeLeave, {targets: ['tt_content:1'], labels: 1});
+  assert.deepEqual(onBackend, {targets: [], labels: 0});
+  assert.deepEqual(back, {targets: ['tt_content:1'], labels: 1});
   await page.close();
 });
 

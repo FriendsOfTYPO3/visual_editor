@@ -319,6 +319,30 @@ function isLeavingPage(event) {
 }
 
 /**
+ * @returns {Window[]} the windows around the page, for example the TYPO3 backend with the page in a frame
+ */
+function getAncestorWindows() {
+  const ancestors = [];
+  for (let frame = window; frame.parent !== frame; frame = frame.parent) {
+    ancestors.push(frame.parent);
+  }
+  return ancestors;
+}
+
+/**
+ * @param {Window} ancestor
+ * @param {() => void} listener
+ * @param {AbortSignal} signal
+ */
+function listenToDragOver(ancestor, listener, signal) {
+  try {
+    ancestor.addEventListener('dragover', listener, {capture: true, signal});
+  } catch {
+    // a window of a different origin does not give access to its events
+  }
+}
+
+/**
  * @param {DragEvent} event the dragstart event
  */
 export function initDropTargeting(event) {
@@ -368,6 +392,16 @@ export function initDropTargeting(event) {
   };
 
   /**
+   * Parts of the TYPO3 backend can lie over the frame of the page, for example the doc header of the module. When the
+   * pointer goes onto such a part, the page gets no dragleave event that tells that the pointer left the page. The
+   * dragover events then go to the backend.
+   */
+  const onDragOverAncestor = () => {
+    setTarget(null);
+  };
+  const ancestorListeners = new AbortController();
+
+  /**
    * @param {DragEvent} event
    */
   const onDrop = (event) => {
@@ -387,6 +421,7 @@ export function initDropTargeting(event) {
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('dragleave', onDragLeave);
     window.removeEventListener('drop', onDrop);
+    ancestorListeners.abort();
     resizeObserver.disconnect();
     setTarget(null);
   };
@@ -397,6 +432,9 @@ export function initDropTargeting(event) {
   window.addEventListener('dragover', onDragOver);
   window.addEventListener('dragleave', onDragLeave);
   window.addEventListener('drop', onDrop);
+  for (const ancestor of getAncestorWindows()) {
+    listenToDragOver(ancestor, onDragOverAncestor, ancestorListeners.signal);
+  }
   // the line of a drop zone is in the gap between the element of the drop zone and the next element
   for (const dropZone of dropZones) {
     resizeObserver.observe(dropZone.getRootNode().host);
