@@ -1423,12 +1423,12 @@ test('ve-content-element asks before it copies, when the Ctrl key is pressed whi
 
 /**
  * @param {number} uid
- * @param {{colPos?: number, style?: string, content?: string, elementName?: string}} options
+ * @param {{colPos?: number, style?: string, content?: string, elementName?: string, CType?: string}} options
  * @returns {string}
  */
-function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>', elementName = `Text ${uid}`} = {}) {
+function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>', elementName = `Text ${uid}`, CType = 'text'} = {}) {
   return `
-    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" elementName="${elementName}" canModifyRecord canBeMoved style="display: block; ${style}">
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" CType="${CType}" elementName="${elementName}" canModifyRecord canBeMoved style="display: block; ${style}">
       <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
       ${content}
     </ve-content-element>`;
@@ -1985,3 +1985,47 @@ test('ve-content-element keeps its landing flash when an animation of the site i
   assert.deepEqual({whileFlashing, afterFlash}, {whileFlashing: true, afterFlash: false});
   await page.close();
 });
+
+/**
+ * Two columns side by side like elementsInTwoColumns, the right column has the restriction for the type of content.
+ *
+ * @param {string} restriction the attribute of the right column
+ * @returns {string}
+ */
+function elementsInTwoColumnsWithRestriction(restriction) {
+  return `
+    <div style="display: flex; gap: 40px; margin: 50px;">
+      <div style="width: 300px;">
+        <ve-content-area id="left" colPos="0" columnName="Left" target="1">${draggableElement(1)}${draggableElement(2)}</ve-content-area>
+      </div>
+      <div style="width: 300px;">
+        <ve-content-area id="right" colPos="1" columnName="Right" target="1" ${restriction}>${draggableElement(3, {colPos: 1, CType: 'image'})}${draggableElement(4, {colPos: 1, CType: 'image'})}</ve-content-area>
+      </div>
+    </div>
+    <div style="height: 400px;"></div>`;
+}
+
+for (const [name, restriction] of [
+  ['does not allow the type of the element', 'disallowedContentTypes="header, text"'],
+  ['allows only other types', 'allowedContentTypes="header, image"'],
+]) {
+  test(`ve-content-element does not move into a column under the mouse that ${name}`, async () => {
+    const page = await openPageWithDragAndDrop(elementsInTwoColumnsWithRestriction(restriction));
+
+    // in the right column, on the bottom of element 4 (150px..230px), 10px above the line after element 2
+    await dragTo(page, 1, {x: 540, y: 230});
+    const lines = await getDropLines(page);
+    await page.mouse.up();
+
+    assert.deepEqual(lines.map(({name, isTarget}) => ({name, isTarget})), [{name: 'after tt_content:2', isTarget: true}]);
+    assert.deepEqual(await getChildrenOfAreas(page, ['left', 'right']), {
+      left: ['tt_content:2', 'tt_content:1'],
+      right: ['tt_content:3', 'tt_content:4'],
+    });
+    assert.deepEqual(await page.evaluate(async () => {
+      const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+      return dataHandlerStore.cmdArray.map(cmd => cmd.tt_content[1].move.update.colPos);
+    }), [0]);
+    await page.close();
+  });
+}
