@@ -1241,6 +1241,45 @@ test('ve-content-area keeps the name of a column of a container away from screen
   }
 });
 
+// a narrow container with an empty column, which shows the button to create new content
+const emptyNarrowColumn = `
+  <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; width: 300px; margin: 50px; padding: 30px;">
+    <p id="containerText">Container</p>
+    <div>
+      <ve-content-area id="column" target="1" colPos="200" columnName="Main content of the container" tx_container_parent="1"></ve-content-area>
+    </div>
+  </ve-content-element>`;
+
+test('ve-content-area puts the name of an empty column of a container above the button to create new content', async () => {
+  const page = await openPage(emptyNarrowColumn);
+  try {
+    await page.evaluate(() => {
+      window.veInfo.allowNewContent = true;
+      return import('@typo3/visual-editor/Frontend/components/ve-content-area');
+    });
+    await page.hover('#containerText');
+    const {visibility, nameBottom, buttonTop} = await page.evaluate(async () => {
+      const container = document.getElementById('container');
+      const area = document.getElementById('column');
+      await container.updateComplete;
+      await area.updateComplete;
+      const popup = area.shadowRoot.querySelector('ve-iframe-popup');
+      await popup.updateComplete;
+      const name = area.shadowRoot.querySelector('.column-name');
+      return {
+        visibility: getComputedStyle(name).visibility,
+        nameBottom: name.getBoundingClientRect().bottom,
+        buttonTop: popup.shadowRoot.querySelector('button').getBoundingClientRect().top,
+      };
+    });
+
+    assert.equal(visibility, 'visible');
+    assert.ok(nameBottom <= buttonTop, `bottom of the name ${nameBottom}, top of the button ${buttonTop}`);
+  } finally {
+    await page.close();
+  }
+});
+
 // two columns that do not stretch to the height of the container: the left column is lower than the right column
 const columnsWithOwnHeight = `
   <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">

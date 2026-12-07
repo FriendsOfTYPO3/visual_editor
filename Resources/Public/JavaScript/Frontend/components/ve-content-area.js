@@ -89,17 +89,17 @@ export class VeContentArea extends LitElement {
       .replace('__TX_CONTAINER_PARENT__', this.tx_container_parent || 0);
 
     const columnHasChild = [...this.children].length > 0;
+    const isColumnOfContainer = this.closest('ve-content-element') !== null;
     const label = lll('frontend.addContentElement') + ' ' + this.columnName;
     const addButton = html`
-      <div class="center">
+      <div class="center${isColumnOfContainer ? ' belowColumnName' : ''}">
         <ve-iframe-popup title="${label}" src="${newContentUrl}" type="ajax">
           <ve-icon name="actions-document-add" width="2em"></ve-icon>
           ${label}
         </ve-iframe-popup>
       </div>`;
     const allowNew = window.veInfo.allowNewContent && !columnHasChild;
-    // a column of a container
-    const column = this.closest('ve-content-element') ?
+    const column = isColumnOfContainer ?
       html`
         <div class="column" aria-hidden="true">
           <span class="column-name">${this.columnName}</span>
@@ -127,6 +127,7 @@ export class VeContentArea extends LitElement {
     :host {
       display: block;
       position: relative;
+      --_ve-column-name-height: 19px;
     }
 
     .ve-content-area {
@@ -171,15 +172,22 @@ export class VeContentArea extends LitElement {
       border-radius: 0 0 0 var(--ve-button-radius);
       background: var(--ve-container-accent);
       color: var(--ve-halo);
+      box-sizing: border-box;
+      height: var(--_ve-column-name-height);
       font-size: 12px;
       font-weight: 600;
-      line-height: 1.4;
+      line-height: 17px;
     }
 
     .center {
       display: flex;
       justify-content: center;
       align-items: center;
+    }
+
+    /* the name of the column shows at the top of the column, so it does not cover the button in a narrow column */
+    .center.belowColumnName {
+      padding-top: var(--_ve-column-name-height);
     }
   `;
 }
