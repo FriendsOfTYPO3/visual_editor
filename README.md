@@ -416,11 +416,31 @@ Custom properties that start with `--_ve-` are internal. Do not set them: they c
 
 ## Content Security Policy
 
-Outside of edit mode, the Visual Editor does not change the Content Security Policy of the frontend.
-In edit mode, it adjusts the policy for CKEditor:
+Outside of edit mode, the Visual Editor does not change the Content Security Policy (CSP) of the site.
+In edit mode, it adds to the policy only what the editor needs:
 
-- `style-src` (and `style-src-attr`, if present) allow `'self'` and `'unsafe-inline'` instead of nonces.
-- If the site uses hashes (TYPO3 v14), nonces are used instead.
+| Directive                              | Change in edit mode                                                                                            |
+|----------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `script-src`, `script-src-elem`        | Gets `'self'` and the nonce. The nonces, hashes and `'strict-dynamic'` of the site stay. No `'unsafe-inline'`. |
+| `style-src`, `style-src-elem`          | Gets `'self'` and `'unsafe-inline'`. The Visual Editor removes the nonces and hashes from these directives.    |
+| `style-src-attr`                       | Gets `'unsafe-inline'`. The Visual Editor removes the nonces and hashes from this directive.                   |
+| `img-src`                              | Gets `'self'` and `data:`.                                                                                     |
+| `font-src`, `connect-src`              | Gets `'self'`.                                                                                                 |
+| `frame-ancestors`                      | Gets `'self'`, so that the backend can show the page in its iframe.                                            |
+| `trusted-types`                        | Gets the policy names `lit-html` (Lit) and `ckeditor5` (CKEditor 5).                                           |
+| `require-trusted-types-for`, `sandbox` | The Visual Editor removes these directives.                                                                    |
+| All other directives                   | No change.                                                                                                     |
+
+- The Visual Editor adds sources to a directive only if the policy restricts this directive, directly or through its fallback directive (for example `default-src`).
+  Thus edit mode does not add a restriction that the site does not have.
+- Only the style directives become less strict.
+  CKEditor 5 and Lit write inline styles, and these styles cannot have a nonce or a hash.
+  Browsers ignore `'unsafe-inline'` if the directive also has a nonce or a hash, thus the Visual Editor removes them from the style directives.
+- Scripts keep their nonces and hashes.
+  Edit mode needs only a backend login and the `editMode` parameter.
+  Thus an injected script in the content must not run with the session of the backend user.
+- Edit mode always uses nonces, also if the site uses hashes (`useHash`, TYPO3 v14).
+  The inline scripts of the editor get the nonce, and the script hashes of the site stay in the policy.
 
 Requesting a page with `editMode` but without a backend login returns a hint page with status 401 and a link to the backend login.
 It is thrown as an `ImmediateResponseException`, so middlewares that wrap the middleware of the Visual Editor do not get a response: if your own middleware adds headers to every frontend response, e.g. security headers, catch `ImmediateResponseException` there and add the headers to its response.
