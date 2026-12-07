@@ -348,3 +348,20 @@ for (const [name, textStyles] of Object.entries(siteTextStyles)) {
     await styled.page.close();
   });
 }
+
+test('the button to create new content shows the focus ring in the accent color after the Tab key', async () => {
+  const {page, frame} = await openPage({siteCss: ':root {--ve-accent: rgb(0, 120, 0);}'});
+  const button = getCreateButton(frame);
+
+  await page.keyboard.press('Tab');
+
+  const ring = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      focusVisible: element.matches(':focus-visible'),
+      outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+    };
+  });
+  assert.deepEqual(ring, {focusVisible: true, outline: '2px solid rgb(0, 120, 0)'});
+  await page.close();
+});
