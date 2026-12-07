@@ -1,0 +1,39 @@
+enforce:
+  inheritDefault: false
+  mutations:
+    - mode: set
+      directive: 'default-src'
+      sources:
+        - "'self'"
+    - mode: set
+      directive: 'script-src'
+      sources:
+        - "'self'"
+        - "'nonce-proxy'"
+        - "'strict-dynamic'"
+        - "'sha256-VwUvEVQZWEjMXlMEqNdsYaQvIAnnVcCWywPS/PQf590='"
+    - mode: set
+      directive: 'style-src'
+      sources:
+        - "'self'"
+        - "'nonce-proxy'"
+    - mode: set
+      directive: 'img-src'
+      sources:
+        - "'self'"
+        - 'https://images.example.com'
+    - mode: set
+      directive: 'object-src'
+      sources:
+        - "'none'"
+    - mode: set
+      directive: 'base-uri'
+      sources:
+        - "'self'"
+    - mode: set
+      directive: 'frame-ancestors'
+      sources:
+        - "'self'"
+    - mode: set
+      directive: 'upgrade-insecure-requests'
+  reportingUrl: 'https://csp-report.example.com/report'

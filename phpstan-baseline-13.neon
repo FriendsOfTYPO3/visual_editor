@@ -243,6 +243,12 @@ parameters:
 		-
 			message: '#^Access to an undefined property TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Configuration\\Behavior\:\:\$useHash\.$#'
 			identifier: property.notFound
+			count: 2
+			path: Classes/EventListener/PolicyMutatedEventListener.php
+
+		-
+			message: '#^Access to an undefined property TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Middleware\\PolicyBag\:\:\$directiveHashCollection\.$#'
+			identifier: property.notFound
 			count: 1
 			path: Classes/EventListener/PolicyMutatedEventListener.php
 
