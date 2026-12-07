@@ -1,0 +1,8 @@
+rootPageId: 3
+base: '/hash/'
+languages:
+  -
+    languageId: 0
+    title: English
+    locale: en_US.UTF-8
+    base: /

@@ -1,0 +1,16 @@
+"pages"
+,"uid","pid","title","doktype","is_siteroot","deleted","hidden","perms_everybody","slug","sys_language_uid","l10n_parent"
+,1,0,"Default policy",1,1,0,0,15,"/",0,0
+,2,0,"Nonce policy",1,1,0,0,15,"/",0,0
+,3,0,"Hash policy",1,1,0,0,15,"/",0,0
+"be_users"
+,"uid","pid","tstamp","username","password","admin","disable","starttime","endtime","options","crdate","workspace_perms","deleted","TSconfig","lastlogin","workspace_id"
+,1,0,1366642540,"e2e-admin","$argon2i$v=19$m=65536,t=4,p=1$NzJTMmh0RkIyaXViUk81Sw$/H2raiez0bZAiY3wpezYjrnjsb+tRUYGyfjxOfeTlrQ",1,0,0,0,0,1366642540,1,0,,1371033743,0
+"tt_content"
+,"uid","pid","sorting","CType","header","bodytext","colPos","hidden","deleted","sys_language_uid"
+,1,1,256,"text","Editable header","<p>Rich <strong>text</strong></p>",0,0,0,0
+,2,1,512,"html","Injected script","<script>window.__injectedScript = true;</script><img src=""/e2e-missing-image.gif"" alt="""" onerror=""window.__injectedHandler = true;"">",0,0,0,0
+,3,2,256,"text","Editable header","<p>Rich <strong>text</strong></p>",0,0,0,0
+,4,2,512,"html","Injected script","<script>window.__injectedScript = true;</script><img src=""/e2e-missing-image.gif"" alt="""" onerror=""window.__injectedHandler = true;"">",0,0,0,0
+,5,3,256,"text","Editable header","<p>Rich <strong>text</strong></p>",0,0,0,0
+,6,3,512,"html","Injected script","<script>window.__injectedScript = true;</script><img src=""/e2e-missing-image.gif"" alt="""" onerror=""window.__injectedHandler = true;"">",0,0,0,0

@@ -17,7 +17,7 @@ This extension provides visual editing features for content elements in TYPO3 CM
 
 | Visual Editor | TYPO3   | PHP       | Support / Development                |
 |---------------|---------|-----------|--------------------------------------|
-| 1.x           | 13 - 14 | 8.2 - 8.5 | features, bugfixes, security updates |
+| 1.x           | 13 - 14 | 8.2 - 8.6 | features, bugfixes, security updates |
 
 ## Installation
 
