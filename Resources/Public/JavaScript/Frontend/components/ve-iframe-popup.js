@@ -29,7 +29,9 @@ export class VeIframePopup extends LitElement {
   };
 
   static styles = css`
+        /* a flex container does not show the white space around the button, and its height does not depend on the line height of the site */
         :host {
+          display: inline-flex;
           padding: 5px;
         }
         /* like a small default button of the backend (btn btn-default btn-sm) */

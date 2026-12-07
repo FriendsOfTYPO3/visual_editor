@@ -314,19 +314,37 @@ test('a site changes the border of the button to create new content, also when t
   await page.close();
 });
 
-test('the button to create new content keeps its size with the text styles of a site', async () => {
-  const plain = await openPage();
-  // the button inherits these text styles of the site through the shadow roots, and with white-space: pre-line
-  // it would show the line breaks of the template
-  const textStyles = 'white-space: pre-line; font-weight: 300; font-style: italic; letter-spacing: 3px; text-transform: uppercase;';
-  const styled = await openPage({body: `<section style="${textStyles}">${emptyColumn}</section>`});
-
-  const measure = frame => getCreateButton(frame).evaluate((element) => {
-    const {width, height} = element.getBoundingClientRect();
-    return {width, height};
+/**
+ * @param {import('playwright').Frame} frame
+ * @returns {Promise<{button: {width: number, height: number}, host: {width: number, height: number}}>}
+ */
+async function measureCreateButton(frame) {
+  return getCreateButton(frame).evaluate((element) => {
+    const measure = (box) => {
+      const {width, height} = box.getBoundingClientRect();
+      return {width, height};
+    };
+    return {button: measure(element), host: measure(element.getRootNode().host)};
   });
+}
 
-  assert.deepEqual(await measure(styled.frame), await measure(plain.frame));
-  await plain.page.close();
-  await styled.page.close();
-});
+// the button inherits these text styles of the site through the shadow roots
+const siteTextStyles = {
+  // shows the line breaks of the templates
+  'white-space: pre-line': 'white-space: pre-line;',
+  // shows the line breaks and the spaces of the templates
+  'white-space: pre': 'white-space: pre;',
+  'a large line height': 'line-height: 3;',
+  'other text styles': 'font-weight: 300; font-style: italic; letter-spacing: 3px; text-transform: uppercase;',
+};
+
+for (const [name, textStyles] of Object.entries(siteTextStyles)) {
+  test(`the button to create new content keeps its size with ${name} of a site`, async () => {
+    const plain = await openPage();
+    const styled = await openPage({body: `<section style="${textStyles}">${emptyColumn}</section>`});
+
+    assert.deepEqual(await measureCreateButton(styled.frame), await measureCreateButton(plain.frame));
+    await plain.page.close();
+    await styled.page.close();
+  });
+}
