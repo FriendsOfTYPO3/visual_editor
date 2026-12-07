@@ -2077,3 +2077,42 @@ test('ve-content-element shows at the mouse that it cannot be dropped on its own
   assert.deepEqual({onItself, nearLine}, {onItself: 'none', nearLine: 'move'});
   await page.close();
 });
+
+// a slider in a container: the frame of the slider is 300px wide and shows only the first slide, the second slide is
+// cut off at the right of the frame, from 350px to 650px
+const elementsWithSlider = `
+  <div style="margin: 50px; width: 300px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${draggableElement(2, {style: 'margin-bottom: 20px;', content: `
+        <div style="overflow: hidden;">
+          <div style="display: flex; width: 600px;">
+            <div style="width: 300px;">
+              <ve-content-area id="slide1" colPos="200" columnName="Slide 1" target="1" tx_container_parent="2">${draggableElement(3, {colPos: 200})}</ve-content-area>
+            </div>
+            <div style="width: 300px;">
+              <ve-content-area id="slide2" colPos="201" columnName="Slide 2" target="1" tx_container_parent="2">${draggableElement(4, {colPos: 201})}</ve-content-area>
+            </div>
+          </div>
+        </div>`})}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+test('ve-content-element does not move to a drop line that is cut off, for example on a slide that a slider does not show', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithSlider);
+  const slide2 = await page.locator('#slide2').boundingBox();
+
+  // right of the frame of the slider, on the cut-off slide 2, near the line after element 4
+  await dragTo(page, 1, {x: 500, y: slide2.y + slide2.height - 10});
+  const target = (await getDropLines(page)).find(line => line.isTarget)?.name;
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:3');
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'slide1', 'slide2']), {
+    area: ['tt_content:2'],
+    slide1: ['tt_content:3', 'tt_content:1'],
+    slide2: ['tt_content:4'],
+  });
+  await page.close();
+});

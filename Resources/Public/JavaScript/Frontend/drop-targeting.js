@@ -31,6 +31,20 @@ const dropZones = new Set();
 let orderedDropZones = [];
 
 /**
+ * @typedef {Object} CuttingAncestor
+ * @property {Element} element an ancestor with an overflow other than "visible", for example the frame of a slider
+ * @property {boolean} x true when it cuts off the line at its left and right edge
+ * @property {boolean} y true when it cuts off the line at its top and bottom edge
+ */
+
+/**
+ * The ancestors that cut off the line of each drop zone, see findCuttingAncestors()
+ *
+ * @type {Map<import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone, CuttingAncestor[]>}
+ */
+let cuttingAncestors = new Map();
+
+/**
  * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone} dropZone
  */
 export function registerDropZone(dropZone) {
@@ -187,6 +201,129 @@ function createCandidate(area, line, dropZone) {
 }
 
 /**
+ * @param {Element} element
+ * @returns {Element|null} the parent in the tree that the browser draws, also through slots and shadow roots
+ */
+function getDrawnParent(element) {
+  if (element.assignedSlot) {
+    return element.assignedSlot;
+  }
+  if (element.parentElement) {
+    return element.parentElement;
+  }
+  return element.getRootNode().host ?? null;
+}
+
+/**
+ * @param {CSSStyleDeclaration} style
+ * @returns {{x: boolean, y: boolean}|null} the axes in which the element cuts off its content
+ */
+function getCutAxes(style) {
+  // the overflow does not apply to an element without a box or to an inline box
+  if (style.display === 'contents') {
+    return null;
+  }
+  if (style.display === 'inline') {
+    return null;
+  }
+  const axes = {x: style.overflowX !== 'visible', y: style.overflowY !== 'visible'};
+  if (axes.x) {
+    return axes;
+  }
+  if (axes.y) {
+    return axes;
+  }
+  return null;
+}
+
+/**
+ * @param {string} position of a box in the ancestor
+ * @param {CSSStyleDeclaration} ancestorStyle
+ * @returns {boolean} true when the ancestor cannot cut off the box: an absolutely positioned box is placed in its
+ *   nearest positioned ancestor
+ */
+function isPlacedOutside(position, ancestorStyle) {
+  if (position !== 'absolute') {
+    return false;
+  }
+  return ancestorStyle.position === 'static';
+}
+
+/**
+ * The line of a drop zone is placed in the host of the drop zone, and the host does not cut it off: ve-content-element
+ * resets its overflow, and the line at the start of a content area is in the area.
+ *
+ * @param {Element} host
+ * @returns {CuttingAncestor[]}
+ */
+function findCuttingAncestors(host) {
+  const ancestors = [];
+  let position = getComputedStyle(host).position;
+  for (let element = getDrawnParent(host); element; element = getDrawnParent(element)) {
+    // a fixed box is placed on the screen, its ancestors do not cut it off
+    if (position === 'fixed') {
+      break;
+    }
+    // the overflow of the body applies to the viewport, which the page scrolls in
+    if (element === document.body) {
+      break;
+    }
+    const style = getComputedStyle(element);
+    if (isPlacedOutside(position, style)) {
+      continue;
+    }
+    position = style.position;
+    const axes = getCutAxes(style);
+    if (!axes) {
+      continue;
+    }
+    ancestors.push({element, ...axes});
+  }
+  return ancestors;
+}
+
+/**
+ * Finds the ancestors once when the drag starts and when the size of an element changes, because the styles of all
+ * ancestors take too much time on each dragover event.
+ */
+function findAllCuttingAncestors() {
+  cuttingAncestors = new Map();
+  for (const dropZone of dropZones) {
+    cuttingAncestors.set(dropZone, findCuttingAncestors(dropZone.getRootNode().host));
+  }
+}
+
+/**
+ * @param {DOMRect} line
+ * @param {CuttingAncestor[]} ancestors
+ * @returns {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').Rect|null} the part of the line
+ *   that the ancestors do not cut off, null when no part of it shows
+ */
+function getVisiblePart(line, ancestors) {
+  let {left, top, right, bottom} = line;
+  for (const ancestor of ancestors) {
+    const rect = ancestor.element.getBoundingClientRect();
+    // the padding box: without the border and the scroll bar
+    const box = {left: rect.left + ancestor.element.clientLeft, top: rect.top + ancestor.element.clientTop};
+    if (ancestor.x) {
+      left = Math.max(left, box.left);
+      right = Math.min(right, box.left + ancestor.element.clientWidth);
+    }
+    if (ancestor.y) {
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.top + ancestor.element.clientHeight);
+    }
+  }
+  if (right <= left) {
+    return null;
+  }
+  if (bottom <= top) {
+    return null;
+  }
+  return {left, top, right, bottom, width: right - left, height: bottom - top};
+}
+
+/**
  * @param {Element} draggedElement
  * @returns {DropCandidate<import('@typo3/visual-editor/Frontend/components/ve-drop-zone').VeDropZone>[]}
  */
@@ -208,7 +345,12 @@ function getCandidates(draggedElement) {
     if (line.width === 0 && line.height === 0) {
       continue;
     }
-    candidates.push(createCandidate(dropZone.contentArea, line, dropZone));
+    // for example on a slide that a slider does not show
+    const visibleLine = getVisiblePart(line, cuttingAncestors.get(dropZone) ?? []);
+    if (!visibleLine) {
+      continue;
+    }
+    candidates.push(createCandidate(dropZone.contentArea, visibleLine, dropZone));
   }
   return candidates;
 }
@@ -253,6 +395,7 @@ function updatePlacements() {
     dropZone.updatePlacement();
   }
   spreadLines();
+  findAllCuttingAncestors();
 }
 
 /**
@@ -429,10 +572,12 @@ export function initDropTargeting(event) {
     ancestorListeners.abort();
     resizeObserver.disconnect();
     setTarget(null);
+    cuttingAncestors = new Map();
   };
 
   // the drop zones placed their lines when the drag started
   spreadLines();
+  findAllCuttingAncestors();
   dimLinesAwayFromTarget(target);
   // before the scripts of the site, which can stop the events, for example the upload form of the site
   window.addEventListener('dragover', onDragOver, {capture: true});
