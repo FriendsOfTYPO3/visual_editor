@@ -1228,6 +1228,56 @@ test('ve-content-area draws the frames of two columns side by side around their 
   await page.close();
 });
 
+// two columns that do not stretch to the height of the container: the left column is lower than the right column
+const columnsWithOwnHeight = `
+  <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
+    <p id="containerText">Two columns</p>
+    <div style="display: flex; gap: 20px; align-items: flex-start;">
+      <div style="flex: 1;">
+        <ve-content-area id="leftColumn" colPos="200" columnName="Left" tx_container_parent="1">
+          <ve-content-element id="leftText" table="tt_content" uid="2" elementName="Text" canModifyRecord style="display: block; height: 40px;">
+            <p style="margin: 0;">Left</p>
+            <p style="margin: 0;"></p>
+          </ve-content-element>
+        </ve-content-area>
+      </div>
+      <div style="flex: 1;">
+        <ve-content-area id="rightColumn" colPos="201" columnName="Right" tx_container_parent="1">
+          <ve-content-element id="rightText" table="tt_content" uid="3" elementName="Text" canModifyRecord style="display: block; height: 200px;">
+            <p style="margin: 0;">Right</p>
+            <p style="margin: 0;"></p>
+          </ve-content-element>
+        </ve-content-area>
+      </div>
+    </div>
+  </ve-content-element>`;
+
+test('ve-content-area draws the frame of a column around the column when the column grows without the container', async () => {
+  const page = await openPageWithContentAreas(columnsWithOwnHeight);
+  try {
+    await page.hover('#containerText');
+    const bottoms = await page.evaluate(async () => {
+      const container = document.getElementById('container');
+      const area = document.getElementById('leftColumn');
+      await container.updateComplete;
+      const containerHeight = container.offsetHeight;
+      document.getElementById('leftText').style.height = '120px';
+      // the browser reports changes of sizes before it draws the next frame
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {
+        hasSameContainerHeight: container.offsetHeight === containerHeight,
+        column: area.getBoundingClientRect().bottom,
+        frame: area.shadowRoot.querySelector('.column').getBoundingClientRect().bottom,
+      };
+    });
+
+    assert.equal(bottoms.hasSameContainerHeight, true);
+    assert.equal(bottoms.frame, bottoms.column);
+  } finally {
+    await page.close();
+  }
+});
+
 // two containers one below the other, each with a column and a content element that the editor can drag
 // the cut-out around the text field sticks out of the column
 const twoContainersWithElements = `

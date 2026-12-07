@@ -107,6 +107,10 @@ function setRectProperties(element, prefix, rect) {
 }
 
 export class VeContentElement extends LitElement {
+  #isObservingColumns = false;
+  /** @type {HTMLElement[]} */
+  #observedColumns = [];
+
   static properties = {
     id: {type: String},
     elementName: {type: String},
@@ -209,13 +213,7 @@ export class VeContentElement extends LitElement {
     this.showHidden = showHiddenActive.get();
     this.isFocusVisibleWithin = false;
     this.isDragOver = false;
-    this.resizeObserver = new ResizeObserver(() => {
-      if (this.#hasFrameArea()) {
-        this.#updateFrame();
-        this.#updateColumns();
-        this.#updateActionBar();
-      }
-    });
+    this.resizeObserver = new ResizeObserver(() => this.#updateFrameAndColumns());
     this.addEventListener('mouseenter', () => {
       if (isMousePositionStale) {
         return;
@@ -307,6 +305,8 @@ export class VeContentElement extends LitElement {
   disconnectedCallback() {
     clearTimeout(this.leaveTimer);
     this.resizeObserver.disconnect();
+    this.#isObservingColumns = false;
+    this.#observedColumns = [];
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
     showHiddenActive.removeEventListener('change', this.onShowHiddenChange);
     this.#stopFollowingPointer();
@@ -381,16 +381,56 @@ export class VeContentElement extends LitElement {
       return;
     }
     const rects = new Map();
-    for (const column of this.querySelectorAll('ve-content-area')) {
-      if (column.closest('ve-content-element') !== this) {
-        continue;
-      }
+    for (const column of this.#getOwnColumns()) {
       rects.set(column, this.#computeColumnRect(column));
     }
     // first all measurements, then all changes, so the browser computes the layout only once
     for (const [column, rect] of rects) {
       setRectProperties(column, '--_ve-column', rect);
     }
+  }
+
+  /**
+   * The columns of this container, not of a container in it.
+   *
+   * @return {HTMLElement[]}
+   */
+  #getOwnColumns() {
+    const columns = [];
+    for (const column of this.querySelectorAll('ve-content-area')) {
+      if (column.closest('ve-content-element') !== this) {
+        continue;
+      }
+      columns.push(column);
+    }
+    return columns;
+  }
+
+  /**
+   * A column can grow without its container, for example when the columns do not stretch to the height of the
+   * container. So the container observes the size of its columns while they show.
+   */
+  #observeColumnsOnChange() {
+    const hasActiveColumns = this.#hasActiveColumns();
+    if (hasActiveColumns === this.#isObservingColumns) {
+      return;
+    }
+    this.#isObservingColumns = hasActiveColumns;
+    if (!hasActiveColumns) {
+      this.#unobserveColumns();
+      return;
+    }
+    this.#observedColumns = this.#getOwnColumns();
+    for (const column of this.#observedColumns) {
+      this.resizeObserver.observe(column);
+    }
+  }
+
+  #unobserveColumns() {
+    for (const column of this.#observedColumns) {
+      this.resizeObserver.unobserve(column);
+    }
+    this.#observedColumns = [];
   }
 
   /**
@@ -482,6 +522,10 @@ export class VeContentElement extends LitElement {
     if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden', 'isDragOver', 'dragInProgress'])) {
       return;
     }
+    this.#updateFrameAndColumns();
+  }
+
+  #updateFrameAndColumns() {
     // a container under a drag shows its columns, but no frame
     if (!this.#hasFrameArea()) {
       this.#updateColumns();
@@ -736,6 +780,7 @@ export class VeContentElement extends LitElement {
     this.classList.toggle('ve-hidden', this.hideBecauseHidden);
     // editable.css shows the columns of an active container
     this.classList.toggle('ve-active', this.#hasActiveColumns());
+    this.#observeColumnsOnChange();
   }
 
   render() {
