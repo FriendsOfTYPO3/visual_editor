@@ -101,7 +101,7 @@ export class VeContentArea extends LitElement {
     // a column of a container
     const column = this.closest('ve-content-element') ?
       html`
-        <div class="column">
+        <div class="column" aria-hidden="true">
           <span class="column-name">${this.columnName}</span>
         </div>`
       : '';

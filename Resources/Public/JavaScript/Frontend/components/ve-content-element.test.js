@@ -1228,6 +1228,19 @@ test('ve-content-area draws the frames of two columns side by side around their 
   await page.close();
 });
 
+test('ve-content-area keeps the name of a column of a container away from screen readers', async () => {
+  const page = await openPageWithContentAreas(nestedContainers);
+  try {
+    await page.hover('#outerText');
+    assert.deepEqual(await getColumnVisibility(page), ['visible', 'hidden']);
+
+    // the name only shows the column on the screen
+    assert.doesNotMatch(await page.locator('#outer').ariaSnapshot(), /Main/);
+  } finally {
+    await page.close();
+  }
+});
+
 // two columns that do not stretch to the height of the container: the left column is lower than the right column
 const columnsWithOwnHeight = `
   <ve-content-element id="container" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
