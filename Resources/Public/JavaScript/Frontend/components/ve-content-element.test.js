@@ -2116,3 +2116,62 @@ test('ve-content-element does not move to a drop line that is cut off, for examp
   });
   await page.close();
 });
+
+/**
+ * Counts the listeners of drag events on the window of the backend and on the window of the page in its frame.
+ *
+ * @param {import('playwright').Page} page with the backend, see openPageInBackend()
+ * @returns {Promise<() => Promise<{page: number, backend: number}>>}
+ */
+async function listenerCounter(page) {
+  const session = await page.context().newCDPSession(page);
+  // the scripts of a page run in the default context of its frame
+  const contextIds = new Map();
+  session.on('Runtime.executionContextCreated', ({context}) => {
+    if (!context.auxData.isDefault) {
+      return;
+    }
+    contextIds.set(context.auxData.frameId, context.id);
+  });
+  await session.send('Runtime.enable');
+  const {frameTree} = await session.send('Page.getFrameTree');
+  const count = async (contextId) => {
+    const {result} = await session.send('Runtime.evaluate', {expression: 'window', contextId});
+    const {listeners} = await session.send('DOMDebugger.getEventListeners', {objectId: result.objectId});
+    return listeners.filter(listener => ['dragover', 'dragleave', 'drop'].includes(listener.type)).length;
+  };
+  return async () => ({
+    page: await count(contextIds.get(frameTree.childFrames[0].frame.id)),
+    backend: await count(contextIds.get(frameTree.frame.id)),
+  });
+}
+
+test('ve-content-element moves once on each drop of two drags one after the other, and removes the listeners after each drag', async () => {
+  const {page, frame} = await openPageInBackend(elementsInColumn);
+  const countListeners = await listenerCounter(page);
+  const before = await countListeners();
+
+  // the frame starts 100px from the left: near the line after the last element, at 340px in the frame; the doc header
+  // lies over element 1
+  await dragTo(page, 2, {x: 350, y: 380}, frame);
+  const whileDragged = await countListeners();
+  await page.mouse.up();
+  const afterFirstDrop = await countListeners();
+  // the moved element slides to its new place
+  await page.waitForTimeout(500);
+  await dragTo(page, 3, {x: 350, y: 380}, frame);
+  await page.mouse.up();
+  const afterSecondDrop = await countListeners();
+  const moves = await frame.evaluate(async () => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    return dataHandlerStore.cmdArray.map(cmd => Object.entries(cmd.tt_content).map(([uid, actions]) => `${Object.keys(actions)} ${uid}`).join());
+  });
+
+  assert.ok(whileDragged.page > before.page, 'the page listens to the drag');
+  assert.ok(whileDragged.backend > before.backend, 'the backend listens to the drag');
+  assert.deepEqual(afterFirstDrop, before);
+  assert.deepEqual(afterSecondDrop, before);
+  assert.deepEqual(moves, ['move 2', 'move 3']);
+  assert.deepEqual(await frame.evaluate(() => [...document.getElementById('area').children].map(child => child.id)), ['tt_content:1', 'tt_content:2', 'tt_content:3']);
+  await page.close();
+});
