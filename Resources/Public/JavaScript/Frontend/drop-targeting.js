@@ -373,9 +373,14 @@ export function initDropTargeting(event) {
       return;
     }
     setTarget(findDropTarget(getCandidates(draggedElement), event.clientX, event.clientY));
-    target?.placeLabel();
-    // allows the drop anywhere on the page
+    // the page takes the drag everywhere, the drop effect tells where a drop is possible
     event.preventDefault();
+    // on the place of the dragged element, the mouse shows that a drop does nothing
+    if (!target) {
+      event.dataTransfer.dropEffect = 'none';
+      return;
+    }
+    target.placeLabel();
     event.dataTransfer.dropEffect = event.ctrlKey ? 'copy' : 'move';
   };
 

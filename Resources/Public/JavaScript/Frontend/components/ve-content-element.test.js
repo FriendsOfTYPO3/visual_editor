@@ -2049,3 +2049,31 @@ test('ve-content-element moves to the drop line nearest to the mouse, also over 
   assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:2', 'tt_content:3', 'tt_content:1'], changes: 1});
   await page.close();
 });
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {{x: number, y: number}} point
+ * @returns {Promise<string>} the drop effect of the dragover event at the point, the browser shows it at the mouse
+ */
+async function getDropEffectAt(page, point) {
+  await page.evaluate(() => {
+    window.addEventListener('dragover', (event) => {
+      window.lastDropEffect = event.dataTransfer.dropEffect;
+    }, {once: true});
+  });
+  await moveDragTo(page, point);
+  return page.evaluate(() => window.lastDropEffect);
+}
+
+test('ve-content-element shows at the mouse that it cannot be dropped on its own place, and that it can be moved to a line', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  // on element 2 (150px..230px)
+  await dragTo(page, 2, {x: 250, y: 190});
+  const onItself = await getDropEffectAt(page, {x: 250, y: 190});
+  const nearLine = await getDropEffectAt(page, {x: 250, y: 380});
+  await page.mouse.up();
+
+  assert.deepEqual({onItself, nearLine}, {onItself: 'none', nearLine: 'move'});
+  await page.close();
+});
