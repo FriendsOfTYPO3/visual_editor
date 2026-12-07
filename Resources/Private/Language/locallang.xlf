@@ -107,7 +107,10 @@
                 <source>Cancel</source>
             </trans-unit>
             <trans-unit id="frontend.addContentElement">
-                <source>Create new Content in</source>
+                <source>Create new content in</source>
+            </trans-unit>
+            <trans-unit id="frontend.createNewContent">
+                <source>Create new content</source>
             </trans-unit>
             <trans-unit id="frontend.after">
                 <source>after</source>
