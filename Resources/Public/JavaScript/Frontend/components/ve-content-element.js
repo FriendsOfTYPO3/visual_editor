@@ -22,6 +22,21 @@ const BADGE_INSET = 8; // px
 const BADGE_NEAR_DISTANCE = 40; // px
 
 /**
+ * The browser sends no mouse events during a drag. At the end of a drag, Chromium sends mouseover events for the
+ * position where the drag started, not for the position of the drop. The next mousemove event has the correct position.
+ */
+let isMousePositionStale = false;
+dragInProgressStore.addEventListener('change', () => {
+  if (dragInProgressStore.value) {
+    return;
+  }
+  isMousePositionStale = true;
+});
+document.addEventListener('mousemove', () => {
+  isMousePositionStale = false;
+}, {capture: true, passive: true});
+
+/**
  * @extends {HTMLElement}
  */
 /**
@@ -38,7 +53,64 @@ function hasAnyChanged(changedProperties, properties) {
   return false;
 }
 
+/**
+ * The smallest rectangle around all the rectangles, on pixels of the screen, so the frames and their cut-outs in the
+ * spotlight do not end in the middle of a pixel.
+ *
+ * @param rects {DOMRect[]}
+ * @return {DOMRect}
+ */
+function snappedUnion(rects) {
+  const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)));
+  const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)));
+  const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)));
+  const bottom = snapToScreenPixel(Math.max(...rects.map(rect => rect.bottom)));
+  return new DOMRect(left, top, right - left, bottom - top);
+}
+
+/**
+ * Positions a frame from the padding box of the element, inside its border.
+ *
+ * @param element {HTMLElement}
+ * @param rect {DOMRect} in the viewport
+ * @return {{top: number, left: number, width: number, height: number}}
+ */
+function relativeToPaddingBox(element, rect) {
+  const elementRect = element.getBoundingClientRect();
+  return {
+    top: rect.top - elementRect.top - element.clientTop,
+    left: rect.left - elementRect.left - element.clientLeft,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+/**
+ * @param element {HTMLElement}
+ * @param prefix {string}
+ * @param rect {{top: number, left: number, width: number, height: number}|null} null removes the properties
+ */
+function setRectProperties(element, prefix, rect) {
+  const properties = {
+    [`${prefix}-top`]: rect ? `${rect.top}px` : null,
+    [`${prefix}-left`]: rect ? `${rect.left}px` : null,
+    [`${prefix}-width`]: rect ? `${rect.width}px` : null,
+    [`${prefix}-height`]: rect ? `${rect.height}px` : null,
+  };
+  for (const [name, value] of Object.entries(properties)) {
+    if (value === null) {
+      element.style.removeProperty(name);
+    } else {
+      element.style.setProperty(name, value);
+    }
+  }
+}
+
 export class VeContentElement extends LitElement {
+  #isObservingColumns = false;
+  /** @type {HTMLElement[]} */
+  #observedColumns = [];
+
   static properties = {
     id: {type: String},
     elementName: {type: String},
@@ -62,6 +134,7 @@ export class VeContentElement extends LitElement {
     isActionBarInside: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
     isDragged: {type: Boolean, state: true, attribute: false},
+    isDragOver: {type: Boolean, state: true, attribute: false},
   };
 
   get editContentUrl() {
@@ -140,25 +213,19 @@ export class VeContentElement extends LitElement {
     this.showHidden = showHiddenActive.get();
     this.isFocusVisibleWithin = false;
     this.isDragged = false;
-    this.resizeObserver = new ResizeObserver(() => {
-      if (this.#hasFrameArea()) {
-        this.#updateFrame();
-        this.#updateActionBar();
-      }
-    });
+    this.isDragOver = false;
+    this.resizeObserver = new ResizeObserver(() => this.#updateFrameAndColumns());
     this.addEventListener('mouseenter', () => {
-      clearTimeout(this.leaveTimer);
-      this.isHovered = true;
-      setTimeout(calculateAllDebounced);
-    });
-    this.addEventListener('mouseover', () => {
-      clearTimeout(this.leaveTimer);
-      if (this.isHovered) {
+      if (isMousePositionStale) {
         return;
       }
+      clearTimeout(this.leaveTimer);
       this.isHovered = true;
       setTimeout(calculateAllDebounced);
     });
+    this.addEventListener('mouseover', () => this.#onMouseOver());
+    // the mouseover events before the first mousemove after a drag are ignored, see isMousePositionStale
+    this.addEventListener('mousemove', () => this.#onMouseOver());
     this.addEventListener('mouseleave', () => {
       // short grace period, so the pointer can cross the gap between the element and its action bar
       this.leaveTimer = setTimeout(() => {
@@ -172,6 +239,17 @@ export class VeContentElement extends LitElement {
     });
     this.addEventListener('focusout', () => {
       this.isFocusVisibleWithin = false;
+    });
+    // during a drag, the browser sends no mouse events
+    this.addEventListener('dragenter', () => {
+      this.isDragOver = true;
+    });
+    this.addEventListener('dragleave', (event) => {
+      // from one part of this element to an other part
+      if (this.contains(event.relatedTarget)) {
+        return;
+      }
+      this.isDragOver = false;
     });
   }
 
@@ -228,6 +306,8 @@ export class VeContentElement extends LitElement {
   disconnectedCallback() {
     clearTimeout(this.leaveTimer);
     this.resizeObserver.disconnect();
+    this.#isObservingColumns = false;
+    this.#observedColumns = [];
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
     showHiddenActive.removeEventListener('change', this.onShowHiddenChange);
     this.#stopFollowingPointer();
@@ -238,6 +318,18 @@ export class VeContentElement extends LitElement {
     this.unsubscribeSyncContentElementMoved = null;
 
     super.disconnectedCallback();
+  }
+
+  #onMouseOver() {
+    if (isMousePositionStale) {
+      return;
+    }
+    clearTimeout(this.leaveTimer);
+    if (this.isHovered) {
+      return;
+    }
+    this.isHovered = true;
+    setTimeout(calculateAllDebounced);
   }
 
   /**
@@ -259,27 +351,15 @@ export class VeContentElement extends LitElement {
    * element. Without fields it is the whole element.
    */
   #updateFrame() {
-    const rect = this.#computeFrameRect();
-    this.frameRect = rect;
-    const properties = {
-      '--_ve-frame-top': rect ? `${rect.top}px` : null,
-      '--_ve-frame-left': rect ? `${rect.left}px` : null,
-      '--_ve-frame-width': rect ? `${rect.width}px` : null,
-      '--_ve-frame-height': rect ? `${rect.height}px` : null,
-    };
-    for (const [name, value] of Object.entries(properties)) {
-      if (value === null) {
-        this.style.removeProperty(name);
-      } else {
-        this.style.setProperty(name, value);
-      }
-    }
+    const frame = this.#getFrameClientRect();
+    this.frameRect = frame ? relativeToPaddingBox(this, frame) : null;
+    setRectProperties(this, '--_ve-frame', this.frameRect);
   }
 
   /**
-   * @return {{top: number, left: number, width: number, height: number}|null}
+   * @return {DOMRect|null} the frame in the viewport
    */
-  #computeFrameRect() {
+  #getFrameClientRect() {
     const hostRect = this.getBoundingClientRect();
     const rects = this.#getFieldCutOutRects();
     // the parts without fields belong to the element as well, for example a background or a text that is not editable
@@ -289,20 +369,109 @@ export class VeContentElement extends LitElement {
     if (!rects.length) {
       return null;
     }
+    return snappedUnion(rects);
+  }
 
-    // on pixels of the screen, so the frame, the action bar and their cut-outs in the spotlight do not end in the middle of a pixel
-    const left = snapToScreenPixel(Math.min(...rects.map(rect => rect.left)));
-    const top = snapToScreenPixel(Math.min(...rects.map(rect => rect.top)));
-    const right = snapToScreenPixel(Math.max(...rects.map(rect => rect.right)));
-    const bottom = snapToScreenPixel(Math.max(...rects.map(rect => rect.bottom)));
+  /**
+   * The frame of a column of this container covers the column and the frames of the content elements in it, which can
+   * stick out of the column around their fields. So the column visually contains its content elements.
+   * The columns show while this container is active, see editable.css.
+   *
+   * @return {Map<HTMLElement, {top: number, left: number, width: number, height: number}>} empty while the columns do not show
+   */
+  #measureColumns() {
+    const rects = new Map();
+    if (!this.#hasActiveColumns()) {
+      return rects;
+    }
+    for (const column of this.#getOwnColumns()) {
+      rects.set(column, this.#computeColumnRect(column));
+    }
+    return rects;
+  }
 
-    // the frame is positioned from the padding box of the element, inside its border
-    return {
-      top: top - hostRect.top - this.clientTop,
-      left: left - hostRect.left - this.clientLeft,
-      width: right - left,
-      height: bottom - top,
-    };
+  /**
+   * @param rects {Map<HTMLElement, {top: number, left: number, width: number, height: number}>}
+   */
+  #setColumnProperties(rects) {
+    for (const [column, rect] of rects) {
+      setRectProperties(column, '--_ve-column', rect);
+    }
+  }
+
+  /**
+   * The columns of this container, not of a container in it.
+   *
+   * @return {HTMLElement[]}
+   */
+  #getOwnColumns() {
+    const columns = [];
+    for (const column of this.querySelectorAll('ve-content-area')) {
+      if (column.closest('ve-content-element') !== this) {
+        continue;
+      }
+      columns.push(column);
+    }
+    return columns;
+  }
+
+  /**
+   * A column can grow without its container, for example when the columns do not stretch to the height of the
+   * container. So the container observes the size of its columns while they show.
+   */
+  #observeColumnsOnChange() {
+    const hasActiveColumns = this.#hasActiveColumns();
+    if (hasActiveColumns === this.#isObservingColumns) {
+      return;
+    }
+    this.#isObservingColumns = hasActiveColumns;
+    if (!hasActiveColumns) {
+      this.#unobserveColumns();
+      return;
+    }
+    this.#observedColumns = this.#getOwnColumns();
+    for (const column of this.#observedColumns) {
+      this.resizeObserver.observe(column);
+    }
+  }
+
+  #unobserveColumns() {
+    for (const column of this.#observedColumns) {
+      this.resizeObserver.unobserve(column);
+    }
+    this.#observedColumns = [];
+  }
+
+  /**
+   * The columns of a container show while the container is under the mouse or has the keyboard focus. During a drag,
+   * the browser sends no mouse events, so the columns show while the drag is over the container.
+   *
+   * @return {boolean}
+   */
+  #hasActiveColumns() {
+    if (this.dragInProgress) {
+      return this.isDragOver;
+    }
+    return this.isHovered || this.isFocusVisibleWithin;
+  }
+
+  /**
+   * @param column {HTMLElement}
+   * @return {{top: number, left: number, width: number, height: number}}
+   */
+  #computeColumnRect(column) {
+    const rects = [column.getBoundingClientRect()];
+    for (const element of column.children) {
+      if (!(element instanceof VeContentElement)) {
+        continue;
+      }
+      const frame = element.#getFrameClientRect();
+      if (!frame) {
+        continue;
+      }
+      rects.push(frame);
+    }
+    return relativeToPaddingBox(column, snappedUnion(rects));
   }
 
   /**
@@ -330,6 +499,26 @@ export class VeContentElement extends LitElement {
    */
   willUpdate(changedProperties) {
     this.#followPointerOnChange(changedProperties);
+    this.#resetPointerStateOnDrag(changedProperties);
+  }
+
+  /**
+   * During a drag, the browser sends no mouse events: the element under the mouse at the start of the drag stays
+   * hovered until the mouse moves after the drop. The next mouse event after the drop sets the hover again.
+   *
+   * @param changedProperties {Map<PropertyKey, unknown>}
+   */
+  #resetPointerStateOnDrag(changedProperties) {
+    if (!changedProperties.has('dragInProgress')) {
+      return;
+    }
+    // a drop ends the drag without a dragleave event
+    if (!this.dragInProgress) {
+      this.isDragOver = false;
+      return;
+    }
+    clearTimeout(this.leaveTimer);
+    this.isHovered = false;
   }
 
   /**
@@ -339,13 +528,25 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   #updateFrameOnChange(changedProperties) {
-    if (!this.#hasFrameArea()) {
+    if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden', 'isDragOver', 'dragInProgress'])) {
       return;
     }
-    if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden'])) {
+    this.#updateFrameAndColumns();
+  }
+
+  /**
+   * First all measurements, then all changes, so the browser does not compute the layout again between them.
+   * #updateFrame() measures the frame before it changes it.
+   */
+  #updateFrameAndColumns() {
+    const columnRects = this.#measureColumns();
+    // a container under a drag shows its columns, but no frame
+    if (!this.#hasFrameArea()) {
+      this.#setColumnProperties(columnRects);
       return;
     }
     this.#updateFrame();
+    this.#setColumnProperties(columnRects);
     this.#updateActionBar();
   }
 
@@ -610,6 +811,9 @@ export class VeContentElement extends LitElement {
     }
     // hide the whole element when "Show hidden" is off and this element is hidden
     this.classList.toggle('ve-hidden', this.hideBecauseHidden);
+    // editable.css shows the columns of an active container
+    this.classList.toggle('ve-active', this.#hasActiveColumns());
+    this.#observeColumnsOnChange();
     this.classList.toggle('ve-dragged', this.isDragged);
   }
 
@@ -807,7 +1011,7 @@ export class VeContentElement extends LitElement {
          A border and not a padding: at a scale such as 125 %, the browser rounds each edge of a padding in a different way,
          but it gives each edge of a border the same width. */
       border: 1px solid transparent;
-      background: repeating-linear-gradient(in srgb 45deg, var(--ve-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
+      background: repeating-linear-gradient(in srgb 45deg, var(--_ve-frame-accent) 0 3px, var(--_ve-ring-light) 3px 6px) border-box;
       mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
       mask-composite: exclude;
       border-radius: var(--_ve-frame-radius);
@@ -827,6 +1031,7 @@ export class VeContentElement extends LitElement {
       backdrop-filter: blur(8px);
       color: var(--ve-button-color);
       border: 0;
+      box-shadow: var(--_ve-action-bar-stripe);
       padding: 3px 4px 4px;
       /* The space of auto-no-overlap.js moves the bar up, away from a different action bar that covers it.
          A margin and not a padding: when the other action bar goes away, the space shows no empty dark area. */

@@ -131,6 +131,13 @@ test('the edit cues use the accent color of the backend theme', async () => {
   await page.close();
 });
 
+test('containers keep their own default color in the backend, as the backend theme has no color for them', async () => {
+  const {page, frame} = await openPage();
+
+  assert.equal(await getProperty(frame, 'probe', '--ve-container-accent'), '#c2410c');
+  await page.close();
+});
+
 test('the button to create new content takes the border of the default button of the backend', async () => {
   const withoutBackend = await openPage({inBackend: false});
   const inBackend = await openPage();
