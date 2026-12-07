@@ -789,6 +789,139 @@ test('ve-content-element keeps its action bar at the top of the viewport while t
   await page.close();
 });
 
+// like a container without padding at the top of the page, its element is flush with its top edge
+const elementFlushInContainerAtTopOfPage = `
+  <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; width: 700px;">
+    <ve-content-element id="child" table="tt_content" uid="2" elementName="Regular Text Element" canModifyRecord style="display: block;">
+      <p id="childText" style="margin: 0; height: 200px;">Child</p>
+      <p>Not editable</p>
+    </ve-content-element>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} id
+ * @returns {Promise<{rowTop: number, rowBottom: number, spaceBelowRow: number}>} the buttons of the action bar on the screen
+ */
+async function getActionBarRow(page, id) {
+  return page.evaluate(async (id) => {
+    const element = document.getElementById(id);
+    await element.updateComplete;
+    const actionBar = element.shadowRoot.querySelector('.action-bar');
+    const row = actionBar.querySelector('.button').getBoundingClientRect();
+    return {
+      rowTop: Math.round(row.top),
+      rowBottom: Math.round(row.bottom),
+      spaceBelowRow: Math.round(actionBar.getBoundingClientRect().bottom - row.bottom),
+    };
+  }, id);
+}
+
+test('ve-content-element puts the action bar of its container below its own action bar in the frame', async () => {
+  const page = await openPage(elementFlushInContainerAtTopOfPage);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  // the mouse starts on the elements, so it must come from outside to enter them
+  await page.mouse.move(750, 300);
+  // away from the action bars
+  await page.hover('#childText', {position: {x: 600, y: 100}});
+  // the action bars move apart after a delay
+  await page.waitForTimeout(500);
+  const child = await getActionBarRow(page, 'child');
+  const parent = await getActionBarRow(page, 'parent');
+
+  assert.ok(child.rowBottom <= parent.rowTop, `the buttons of the action bars overlap: ${JSON.stringify({child, parent})}`);
+  assert.equal(parent.spaceBelowRow, child.spaceBelowRow, 'the action bar of the container has an empty area below its buttons');
+  await page.close();
+});
+
+// the first element is less high than an action bar, so the action bar of the second element covers its action bar
+const lowElementAboveElement = `
+  <ve-content-element id="first" table="tt_content" uid="1" elementName="Header" canModifyRecord style="display: block; margin-top: 150px;">
+    <p id="firstText" style="margin: 0; height: 20px;">First</p>
+    <div></div>
+  </ve-content-element>
+  <ve-content-element id="second" table="tt_content" uid="2" elementName="Regular Text Element" canModifyRecord style="display: block;">
+    <p id="secondText" style="margin: 0; height: 200px;">Second</p>
+    <p>Not editable</p>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element gives no space to the action bar of an element that the mouse left', async () => {
+  const page = await openPage(lowElementAboveElement);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#secondText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  await page.hover('#firstText', {position: {x: 600, y: 10}});
+  // the action bar of the second element fades out now
+  await page.waitForTimeout(150);
+  // the action bar of the first element keeps its position while the mouse is on it
+  const actionBar = await getActionBar(page, 'first');
+  await page.mouse.move(100, actionBar.bottom - 2);
+  await page.waitForTimeout(500);
+  const first = await getActionBarRow(page, 'first');
+  const second = await getActionBarRow(page, 'second');
+  const firstTop = await page.evaluate(() => Math.round(document.getElementById('first').getBoundingClientRect().top));
+
+  assert.equal(firstTop - first.rowBottom, second.spaceBelowRow, 'there is an empty area between the buttons of the first element and the element');
+  await page.close();
+});
+
+// like a container without padding, its element is flush with its top edge
+const elementFlushInContainer = `
+  <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; width: 700px; margin-top: 150px;">
+    <ve-content-element id="child" table="tt_content" uid="2" elementName="Regular Text Element" canModifyRecord style="display: block;">
+      <p id="childText" style="margin: 0; height: 200px;">Child</p>
+      <p>Not editable</p>
+    </ve-content-element>
+  </ve-content-element>
+  <div style="height: 2000px;"></div>`;
+
+test('ve-content-element shows no empty area below the buttons of its container when the mouse goes on the action bar of the container', async () => {
+  const page = await openPage(elementFlushInContainer);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#childText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  const before = await getActionBarRow(page, 'parent');
+  // the mouse leaves the element, so its action bar goes away
+  await page.mouse.move(100, (before.rowTop + before.rowBottom) / 2);
+  await page.waitForTimeout(500);
+  const parent = await getActionBarRow(page, 'parent');
+  const child = await getActionBarRow(page, 'child');
+
+  assert.equal(parent.rowTop, before.rowTop, 'the buttons of the container move away from the mouse');
+  assert.equal(parent.spaceBelowRow, child.spaceBelowRow, 'the action bar of the container has an empty area below its buttons');
+  await page.close();
+});
+
+test('ve-content-element keeps the action bar of its container above its own action bar while the mouse is on its action bar', async () => {
+  const page = await openPage(elementFlushInContainer);
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-drag-handle'));
+  await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-icon'));
+
+  await page.mouse.move(750, 590);
+  await page.hover('#childText', {position: {x: 600, y: 100}});
+  await page.waitForTimeout(500);
+  const actionBar = await getActionBar(page, 'child');
+  await page.mouse.move(100, (actionBar.top + actionBar.bottom) / 2);
+  // a different size of the window calculates the positions of the action bars again
+  await page.setViewportSize({width: 790, height: 600});
+  await page.waitForTimeout(500);
+  const child = await getActionBarRow(page, 'child');
+  const parent = await getActionBarRow(page, 'parent');
+
+  assert.ok(parent.rowBottom <= child.rowTop, `the buttons of the action bars overlap: ${JSON.stringify({child, parent})}`);
+  await page.close();
+});
+
 const nestedElements = `
   <ve-content-element id="parent" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
     <ve-editable-text id="parentText" style="display: block;">Container</ve-editable-text>

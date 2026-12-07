@@ -37,7 +37,6 @@ export class VeDragHandle extends LitElement {
 
   firstUpdated(changedProperties) {
     autoNoOverlap(this, 've-drag-handle');
-    this.style.paddingBottom = 'calc(var(--auto-no-overlap-padding, 0px) + 4px)';
   }
 
   /**
