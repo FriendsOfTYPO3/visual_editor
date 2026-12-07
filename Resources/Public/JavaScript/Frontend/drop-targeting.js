@@ -418,9 +418,9 @@ export function initDropTargeting(event) {
   });
 
   const stop = () => {
-    window.removeEventListener('dragover', onDragOver);
-    window.removeEventListener('dragleave', onDragLeave);
-    window.removeEventListener('drop', onDrop);
+    window.removeEventListener('dragover', onDragOver, {capture: true});
+    window.removeEventListener('dragleave', onDragLeave, {capture: true});
+    window.removeEventListener('drop', onDrop, {capture: true});
     ancestorListeners.abort();
     resizeObserver.disconnect();
     setTarget(null);
@@ -429,9 +429,10 @@ export function initDropTargeting(event) {
   // the drop zones placed their lines when the drag started
   spreadLines();
   dimLinesAwayFromTarget(target);
-  window.addEventListener('dragover', onDragOver);
-  window.addEventListener('dragleave', onDragLeave);
-  window.addEventListener('drop', onDrop);
+  // before the scripts of the site, which can stop the events, for example the upload form of the site
+  window.addEventListener('dragover', onDragOver, {capture: true});
+  window.addEventListener('dragleave', onDragLeave, {capture: true});
+  window.addEventListener('drop', onDrop, {capture: true});
   for (const ancestor of getAncestorWindows()) {
     listenToDragOver(ancestor, onDragOverAncestor, ancestorListeners.signal);
   }

@@ -2029,3 +2029,23 @@ for (const [name, restriction] of [
     await page.close();
   });
 }
+
+test('ve-content-element moves to the drop line nearest to the mouse, also over an element of the site that stops the drag events', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+  // for example the upload form of a site, which takes the files that are dropped on it
+  await page.evaluate(() => {
+    const form = document.getElementById('area').parentElement;
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+      form.addEventListener(type, event => event.stopPropagation());
+    }
+  });
+
+  // in element 3 (250px..330px), 20px above the line after it
+  await dragTo(page, 1, {x: 250, y: 320});
+  const target = (await getDropLines(page)).find(line => line.isTarget)?.name;
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:3');
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:2', 'tt_content:3', 'tt_content:1'], changes: 1});
+  await page.close();
+});
