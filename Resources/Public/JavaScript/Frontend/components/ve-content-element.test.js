@@ -1049,7 +1049,7 @@ test('ve-content-area shows the name of a column of a container, and no column o
   await page.close();
 });
 
-// a divider at the top of the column of a container: the drop zone below the divider lies under the name of the column
+// a divider at the top of the column of a container: the drop line below the divider crosses the name of the column
 const containerWithDivider = `
   <ve-content-element id="outer" table="tt_content" uid="1" elementName="Container" canModifyRecord style="display: block; margin: 50px; padding: 30px;">
     <p id="outerText">Container</p>
@@ -1077,9 +1077,17 @@ test('ve-content-element draws the drop zones of drag and drop over the columns 
     const dropZone = divider.shadowRoot.querySelector('ve-drop-zone');
     await dropZone.updateComplete;
     const name = document.getElementById('outerColumn').shadowRoot.querySelector('.column-name').getBoundingClientRect();
-    const dropArea = dropZone.shadowRoot.querySelector('.dropArea').getBoundingClientRect();
-    // in the padding on the right of the name, where the drop zone covers it
-    return {x: name.right - 3, y: Math.max(name.top, dropArea.top) + 4, isOnDropArea: dropArea.bottom > name.bottom};
+    const line = dropZone.shadowRoot.querySelector('.dropArea');
+    // the line fades in
+    await Promise.all(line.getAnimations().map(animation => animation.finished));
+    const dropArea = line.getBoundingClientRect();
+    // in the padding on the right of the name, where the line crosses it
+    const x = name.right - 3;
+    return {
+      x,
+      y: Math.floor((dropArea.top + dropArea.bottom) / 2),
+      isOnDropArea: dropArea.top > name.top && dropArea.bottom < name.bottom && dropArea.left < x && dropArea.right > x,
+    };
   });
   const [color] = await getColorsOfRow(page, {x: point.x, y: point.y, width: 1});
 
