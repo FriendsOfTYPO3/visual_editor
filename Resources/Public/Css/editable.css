@@ -18,6 +18,7 @@
     --ve-button-bg: #f7f7f8;
     --ve-button-color: #181718;
     --ve-button-hover-bg: #e5e4e7;
+    --ve-button-border-color: #afadb8;
     --ve-button-radius: 3px;
     --ve-ring-width: 2px;
     --ve-changed-strength: 10%;
@@ -287,4 +288,12 @@ ve-image-highlight::after {
 :root:has(img[data-veedit][data-ve-active]:hover) ve-image-highlight::after,
 :root:has(img[data-veedit][data-ve-active]:focus-visible) ve-image-highlight::after {
   opacity: 1;
+}
+
+/**
+ * A frame in the content, for example an embedded video, gets the events of a drag over it, and the page does not.
+ * While a content element is dragged, the page gets them, so it finds the drop line nearest to the mouse pointer.
+ */
+:root:has(ve-content-element.ve-dragged) iframe {
+  pointer-events: none !important;
 }

@@ -1,13 +1,13 @@
 import {sortTheNodesThroughTheShadowRootsAndSlots} from '@typo3/visual-editor/Frontend/sort-the-nodes-through-the-shadow-roots-and-slots';
 
 /**
- * @type {Record<'ve-drag-handle'|'ve-drop-zone', HTMLElement[]>}
+ * @type {Record<'ve-drag-handle', HTMLElement[]>}
  */
 let globalLists = {};
 
 /**
  * @param element {HTMLElement}
- * @param group {'ve-drag-handle'|'ve-drop-zone'}
+ * @param group {'ve-drag-handle'}
  */
 export function autoNoOverlap(element, group) {
   if (!element) {

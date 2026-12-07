@@ -13,8 +13,6 @@ export class VeContentArea extends LitElement {
     disallowedContentTypes: {type: String},
     columnName: {type: String},
     tx_container_parent: {type: Number},
-
-    showElementOverlay: {type: Boolean, attribute: false},
   };
 
   constructor() {
@@ -94,8 +92,8 @@ export class VeContentArea extends LitElement {
     const addButton = html`
       <div class="center${isColumnOfContainer ? ' belowColumnName' : ''}">
         <ve-iframe-popup title="${label}" src="${newContentUrl}" type="ajax">
-          <ve-icon name="actions-document-add" width="2em"></ve-icon>
-          ${label}
+          <ve-icon name="actions-plus" width="16px"></ve-icon>
+          ${lll('frontend.createNewContent')}
         </ve-iframe-popup>
       </div>`;
     const allowNew = window.veInfo.allowNewContent && !columnHasChild;
@@ -117,8 +115,6 @@ export class VeContentArea extends LitElement {
         tx_container_parent="${this.tx_container_parent}"
       ></ve-drop-zone>
       <slot></slot><!-- slot must be top level to mitigate all CSS problems -->
-      <div class="ve-content-area ${this.showElementOverlay ? 'showElementOverlay' : ''}">
-      </div>
       ${column}
     `;
   }
@@ -128,23 +124,6 @@ export class VeContentArea extends LitElement {
       display: block;
       position: relative;
       --_ve-column-name-height: 19px;
-    }
-
-    .ve-content-area {
-      display: none;
-    }
-
-    .ve-content-area.showElementOverlay {
-      display: block;
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      right: 0;
-      pointer-events: none;
-
-      background-image: linear-gradient(to bottom, rgba(59, 158, 59, 0.90) 0%, transparent min(500px, max(100px, 50%)));
     }
 
     /* The container sets the custom properties: the frame of the column covers the frames of its content elements.

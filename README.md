@@ -42,7 +42,7 @@ This extension provides visual editing features for content elements in TYPO3 CM
 - 🔦 **Finding editable areas:** use Spotlight to highlight editable text, rich text, images, and content elements.
 - 👻 **Showing empty fields:** use "show empty" when editable but currently empty fields are hard to see.
 - 🌐 **Multi language edits:** available with TYPO3 v14. Use the "Multi language" view to compare translations side by side, edit visible fields in each preview, and save pending changes together.
-- ↔️ **Moving content:** drag content elements by their handle. Hold Ctrl while dropping to copy instead of moving.
+- ↔️ **Moving content:** drag content elements by their handle. A line shows every place the element can go, and the one nearest to the mouse pointer is the target: you do not have to hit it. Drop the element on its own place to leave it where it is. Hold Ctrl while dropping to copy instead of moving.
 - 🧩 **Containers:** a content element with columns (e.g. EXT:container) has an orange frame and an orange stripe on its action bar. While the mouse pointer or the focus is in it, its columns show a dashed outline and their name.
 - ✍️ **Editing special text characters:** type `&shy;` for a soft hyphen and `&nbsp;` for a non-breaking space. Entity-like text that starts with `&`, such as `&nbsp;`, is shown with `&amp;` while editing so it stays literal text.
 
@@ -353,10 +353,11 @@ They use CSS custom properties. Set these properties in the CSS of your site to 
 | `--ve-container-accent`      | `#c2410c`      | –                      | the frame and the action bar stripe of a container, the columns in it        |
 | `--ve-halo`                  | `#fff`         | –                      | the light line under the dashes, around a focused field, the column names    |
 | `--ve-success`               | `#3b9e3b`      | success color          | the tint and the bar on the left of a changed field                          |
-| `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar of a content element                        |
-| `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar                                     |
-| `--ve-button-hover-bg`       | `#e5e4e7`      | default button         | the background of a button of the action bar under the mouse pointer         |
-| `--ve-button-radius`         | `3px`          | small button           | the corners of the action bar and its buttons                                |
+| `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar and of the button "Create new content"      |
+| `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar and of "Create new content"         |
+| `--ve-button-hover-bg`       | `#e5e4e7`      | default button         | the background of a button under the mouse pointer                           |
+| `--ve-button-border-color`   | `#afadb8`      | default button         | the border of the button "Create new content"                                |
+| `--ve-button-radius`         | `3px`          | small button           | the corners of the action bar, its buttons and "Create new content"          |
 | `--ve-ring-width`            | `2px`          | –                      | the width of the hover ring of a field and of an image                       |
 | `--ve-changed-strength`      | `10%`          | –                      | how strong the tint of a changed field is on a light page                    |
 | `--ve-changed-dark-strength` | `20%`          | –                      | how strong the tint of a changed field is on a dark page                     |

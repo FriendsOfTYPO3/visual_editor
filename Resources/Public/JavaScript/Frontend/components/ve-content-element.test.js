@@ -76,6 +76,17 @@ function pageHtml(body) {
 </html>`;
 }
 
+// like a module of the TYPO3 backend with the page in a frame, where the doc header lies over the top of the frame
+// when the module scrolls
+const backendHtml = `<!doctype html>
+<html lang="en">
+<head><style>body {margin: 0;}</style></head>
+<body>
+  <iframe src="/" title="Page" style="position: absolute; top: 0; left: 100px; width: 600px; height: 600px; border: 0;"></iframe>
+  <div id="docheader" style="position: absolute; top: 0; left: 0; right: 0; height: 100px; z-index: 1; background: rgb(200, 200, 200);"></div>
+</body>
+</html>`;
+
 // the labels are not part of the test, so lll() returns the label key
 const litHelperSource = 'export const lll = (key) => key;';
 
@@ -150,6 +161,9 @@ async function resolvePath(path, body) {
   if (path === '/') {
     return {contentType: 'text/html', body: pageHtml(body)};
   }
+  if (path === '/backend') {
+    return {contentType: 'text/html', body: backendHtml};
+  }
   if (path === '/lit-helper.js') {
     return {contentType: 'text/javascript', body: litHelperSource};
   }
@@ -194,10 +208,10 @@ async function openScaledPage(body) {
 
 /**
  * @param {import('playwright').Page} page
- * @param {string} body
- * @returns {Promise<import('playwright').Page>}
+ * @param {string} body of the page with the content elements
+ * @returns {Promise<void>}
  */
-async function openPageIn(page, body) {
+async function serve(page, body) {
   await page.route('http://content-element.test/**', async (route) => {
     const resource = await resolvePath(decodeURIComponent(new URL(route.request().url()).pathname), body);
     if (resource === null) {
@@ -205,6 +219,15 @@ async function openPageIn(page, body) {
     }
     return route.fulfill(resource);
   });
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageIn(page, body) {
+  await serve(page, body);
   await page.goto('http://content-element.test/');
   await page.evaluate(() => import('@typo3/visual-editor/Frontend/components/ve-content-element'));
   return page;
@@ -1611,7 +1634,8 @@ async function dropCopy(page, withChanges) {
     // the event gets what the drop zone sets on dragover while the Ctrl key is pressed
     const data = JSON.stringify({table: 'tt_content', uid: 2});
     Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types: ['text/ve-drag'], getData: type => (type === 'text/ve-drag' ? data : '')}});
-    dropZone.shadowRoot.querySelector('div').dispatchEvent(event);
+    // the page takes the drop and hands it to the drop zone of the target (drop-targeting.js)
+    dropZone.drop(event);
   }, withChanges);
   await page.locator('.test-modal').waitFor({timeout: 1000}).catch(() => undefined);
   const question = await page.evaluate(() => {
@@ -1753,4 +1777,913 @@ test('ve-content-element changes the label of its visibility button after a clic
   } finally {
     await page.close();
   }
+});
+
+// three elements one below the other in a column of the page, two children each, so they are not replaced
+const elementsInColumn = `
+  <div style="margin: 50px; width: 400px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${[1, 2, 3].map(uid => `
+        <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="0" elementName="Text ${uid}" canModifyRecord canBeMoved style="display: block; height: 80px; margin-bottom: 20px;">
+          <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
+          <p style="margin: 0;"></p>
+        </ve-content-element>`).join('')}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {string} body
+ * @returns {Promise<import('playwright').Page>}
+ */
+async function openPageWithDragAndDrop(body) {
+  const page = await openPage(body);
+  await importDragAndDrop(page.mainFrame());
+  return page;
+}
+
+/**
+ * @param {import('playwright').Frame} frame
+ * @returns {Promise<void>}
+ */
+async function importDragAndDrop(frame) {
+  await frame.evaluate(() => Promise.all([
+    import('@typo3/visual-editor/Frontend/components/ve-content-element'),
+    import('@typo3/visual-editor/Frontend/components/ve-content-area'),
+    import('@typo3/visual-editor/Frontend/components/ve-drag-handle'),
+    import('@typo3/visual-editor/Frontend/components/ve-drop-zone'),
+  ]));
+}
+
+/**
+ * Picks the content element up by its action bar and moves the mouse to the point, without letting it go.
+ *
+ * @param {import('playwright').Page} page
+ * @param {number} uid
+ * @param {{x: number, y: number}} point in the viewport of the page
+ * @param {import('playwright').Frame} frame that shows the content element
+ * @returns {Promise<void>}
+ */
+async function dragTo(page, uid, point, frame = page.mainFrame()) {
+  await frame.hover(`#text${uid}`);
+  const handle = await frame.locator(`ve-drag-handle[uid="${uid}"]`).boundingBox();
+  await page.mouse.move(handle.x + 10, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
+  await page.mouse.move(point.x, point.y, {steps: 5});
+  // the moves in steps do not reach the page as dragover events, each of these moves does
+  await page.mouse.move(point.x, point.y + 1);
+  await page.mouse.move(point.x, point.y);
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{order: string[], changes: number}>}
+ */
+async function getOrderAndChanges(page) {
+  return page.evaluate(async () => ({
+    order: [...document.getElementById('area').children].map(child => child.id),
+    changes: (await import('@typo3/visual-editor/Frontend/stores/data-handler-store')).dataHandlerStore.changesCount,
+  }));
+}
+
+test('ve-content-element moves to the drop line nearest to the mouse, without hitting a drop zone', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  // 50px below the last element, where no drop zone is
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:2', 'tt_content:3', 'tt_content:1'], changes: 1});
+  await page.close();
+});
+
+test('ve-content-element stays in its place when it is dropped on itself', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 2, {x: 250, y: 190});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+test('ve-content-element is dimmed while it is dragged', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const whileDragged = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-dragged'));
+  await page.mouse.up();
+  const afterDrop = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-dragged'));
+
+  assert.deepEqual([whileDragged, afterDrop], [true, false]);
+  await page.close();
+});
+
+test('ve-content-element moves to the drop line nearest to the mouse, also when it is dropped on an embedded video', async () => {
+  // the first element embeds a frame, for example a video, from 68px to 128px
+  const page = await openPageWithDragAndDrop(elementsInColumn.replace(
+    '<p style="margin: 0;"></p>',
+    '<iframe srcdoc="Video" style="display: block; width: 380px; height: 60px; border: 0;"></iframe>',
+  ));
+
+  await dragTo(page, 3, {x: 250, y: 120});
+  await page.mouse.up();
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:3', 'tt_content:2'], changes: 1});
+  await page.close();
+});
+
+test('ve-content-element keeps the drop lines in the gaps when an element changes its size while it is dragged', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 3, {x: 250, y: 60});
+  // for example an image that loads while the page scrolls
+  await page.evaluate(() => {
+    document.getElementById('tt_content:1').style.height = '200px';
+  });
+  await page.mouse.move(250, 62);
+  const gapAndLine = await page.evaluate(async () => {
+    const element = document.getElementById('tt_content:1');
+    const dropZone = element.shadowRoot.querySelector('ve-drop-zone');
+    // the browser reports the new size before it draws the next frame
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await dropZone.updateComplete;
+    return {
+      gap: [element.getBoundingClientRect().bottom, document.getElementById('tt_content:2').getBoundingClientRect().top],
+      line: Math.round(dropZone.getLineRect().top + dropZone.getLineRect().height / 2),
+    };
+  });
+  await page.mouse.up();
+
+  assert.deepEqual(gapAndLine, {gap: [250, 270], line: 260});
+  await page.close();
+});
+
+test('ve-content-element asks before it copies, when the Ctrl key is pressed while it is dropped at the nearest line', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await page.keyboard.down('Control');
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await page.locator('.test-modal').waitFor({timeout: 1000});
+
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
+ * @param {number} uid
+ * @param {{colPos?: number, style?: string, content?: string, elementName?: string, CType?: string}} options
+ * @returns {string}
+ */
+function draggableElement(uid, {colPos = 0, style = 'height: 80px; margin-bottom: 20px;', content = '<p style="margin: 0;"></p>', elementName = `Text ${uid}`, CType = 'text'} = {}) {
+  return `
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="${colPos}" CType="${CType}" elementName="${elementName}" canModifyRecord canBeMoved style="display: block; ${style}">
+      <p id="text${uid}" style="margin: 0;">Text ${uid}</p>
+      ${content}
+    </ve-content-element>`;
+}
+
+// two columns side by side, from 50px to 350px and from 390px to 690px
+const elementsInTwoColumns = `
+  <div style="display: flex; gap: 40px; margin: 50px;">
+    <div style="width: 300px;">
+      <ve-content-area id="left" colPos="0" columnName="Left" target="1">${draggableElement(1)}${draggableElement(2)}</ve-content-area>
+    </div>
+    <div style="width: 300px;">
+      <ve-content-area id="right" colPos="1" columnName="Right" target="1">${draggableElement(3, {colPos: 1})}${draggableElement(4, {colPos: 1})}</ve-content-area>
+    </div>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {string[]} ids of the content areas
+ * @returns {Promise<Record<string, string[]>>} the ids of the elements in each content area
+ */
+async function getChildrenOfAreas(page, ids) {
+  return page.evaluate(ids => Object.fromEntries(ids.map(id => [id, [...document.getElementById(id).children].map(child => child.id)])), ids);
+}
+
+test('ve-content-element moves to the drop line nearest to the mouse in the column under the mouse', async () => {
+  const page = await openPageWithDragAndDrop(elementsInTwoColumns);
+
+  // in the right column, 10px below the line between element 3 (50px..130px) and element 4 (150px..230px)
+  await dragTo(page, 1, {x: 540, y: 150});
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['left', 'right']), {
+    left: ['tt_content:2'],
+    right: ['tt_content:3', 'tt_content:1', 'tt_content:4'],
+  });
+  assert.equal(await page.evaluate(() => document.getElementById('tt_content:1').getAttribute('colPos')), '1');
+  await page.close();
+});
+
+// a container with a column in the column of the page; the column of the container has space below its element
+const elementsWithContainer = `
+  <div style="margin: 50px; width: 500px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${draggableElement(2, {style: 'padding: 20px; margin-bottom: 20px;', content: `
+        <div style="padding-bottom: 60px;">
+          <ve-content-area id="inner" colPos="200" columnName="Inner" target="1" tx_container_parent="2">${draggableElement(3, {colPos: 200})}</ve-content-area>
+        </div>`})}
+      ${draggableElement(4)}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+test('ve-content-element moves into the column of a container under the mouse, also when a line of the page is nearer', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithContainer);
+  const inner = await page.locator('#inner').boundingBox();
+  const container = await page.locator('[id="tt_content:2"]').boundingBox();
+
+  // 5px above the bottom of the column of the container: 55px below its last element, 35px above the line after the container
+  const point = {x: inner.x + inner.width / 2, y: inner.y + inner.height - 5};
+  assert.equal(Math.round(container.y + container.height + 10 - point.y), 35);
+  await dragTo(page, 1, point);
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'inner']), {
+    area: ['tt_content:2', 'tt_content:4'],
+    inner: ['tt_content:3', 'tt_content:1'],
+  });
+  await page.close();
+});
+
+test('ve-drop-zone hides the drop lines in the container the editor drags', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithContainer);
+
+  await dragTo(page, 2, {x: 300, y: 500});
+  const visible = await page.evaluate(async () => {
+    // the start of the column of the container, the line after the element in it, and the line after the last element of the page
+    const hosts = [document.getElementById('inner'), document.getElementById('tt_content:3'), document.getElementById('tt_content:4')];
+    const dropZones = hosts.map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return dropZones.map(dropZone => dropZone.shadowRoot.querySelector('.dropArea.visible') !== null);
+  });
+  await page.mouse.up();
+
+  assert.deepEqual(visible, [false, false, true]);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{visibleLines: number, targets: number, dragged: number}>}
+ */
+async function getDragState(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return {
+      visibleLines: dropZones.filter(dropZone => dropZone.shadowRoot.querySelector('.dropArea.visible')).length,
+      targets: dropZones.filter(dropZone => dropZone.isTarget).length,
+      dragged: document.querySelectorAll('.ve-dragged').length,
+    };
+  });
+}
+
+test('ve-content-element removes the drop lines and does not move when the editor cancels the drag', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const whileDragged = await getDragState(page);
+  // the browser ends the drag without a drop when the editor presses Escape
+  await page.evaluate(() => {
+    const handle = document.getElementById('tt_content:1').shadowRoot.querySelector('ve-drag-handle');
+    handle.dispatchEvent(new DragEvent('dragend', {bubbles: true, composed: true}));
+  });
+  await page.mouse.up();
+
+  // the lines after element 2 and after element 3
+  assert.deepEqual(whileDragged, {visibleLines: 2, targets: 1, dragged: 1});
+  assert.deepEqual(await getDragState(page), {visibleLines: 0, targets: 0, dragged: 0});
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{targets: string[], labels: number}>} the content elements before the lines of the targets, and
+ *   the labels on the lines
+ */
+async function getTargetsAndLabels(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return {
+      targets: dropZones.filter(dropZone => dropZone.isTarget).map(dropZone => dropZone.getRootNode().host.id),
+      labels: dropZones.filter(dropZone => dropZone.shadowRoot.querySelector('.label')).length,
+    };
+  });
+}
+
+// in the TYPO3 backend, the page is in a frame: the mouse leaves the page when it goes over the backend next to it
+const outsideOfPage = {x: -20, y: 380};
+
+test('ve-drop-zone removes the target and its label when the mouse leaves the page, and finds it again when the mouse comes back', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  const beforeLeave = await getTargetsAndLabels(page);
+  await moveDragTo(page, outsideOfPage);
+  const outside = await getTargetsAndLabels(page);
+  await moveDragTo(page, {x: 250, y: 380});
+  const back = await getTargetsAndLabels(page);
+  await page.mouse.up();
+
+  assert.deepEqual(beforeLeave, {targets: ['tt_content:3'], labels: 1});
+  assert.deepEqual(outside, {targets: [], labels: 0});
+  assert.deepEqual(back, {targets: ['tt_content:3'], labels: 1});
+  await page.close();
+});
+
+test('ve-drop-zone keeps the target when the mouse goes from element to element on the page in Safari, which gives no relatedTarget', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  // the dragleave event of Safari when the mouse goes from element 3 to the space below it
+  await page.evaluate(() => {
+    document.getElementById('tt_content:3').dispatchEvent(new DragEvent('dragleave', {bubbles: true, composed: true, clientX: 250, clientY: 340}));
+  });
+  const afterLeave = await getTargetsAndLabels(page);
+  await page.mouse.up();
+
+  assert.deepEqual(afterLeave, {targets: ['tt_content:3'], labels: 1});
+  await page.close();
+});
+
+/**
+ * Opens the page in a frame of the TYPO3 backend, see backendHtml.
+ *
+ * @param {string} body
+ * @returns {Promise<{page: import('playwright').Page, frame: import('playwright').Frame}>}
+ */
+async function openPageInBackend(body) {
+  const page = await browser.newPage({viewport: {width: 800, height: 600}});
+  await serve(page, body);
+  // the load event of the backend waits for the page in the frame
+  await page.goto('http://content-element.test/backend');
+  const frame = page.frame({url: 'http://content-element.test/'});
+  await importDragAndDrop(frame);
+  return {page, frame};
+}
+
+test('ve-drop-zone removes the target and its label when the mouse goes onto a part of the backend over the frame of the page', async () => {
+  const {page, frame} = await openPageInBackend(elementsInColumn);
+
+  // the frame starts 100px from the left: near the line after element 1, at 140px in the frame
+  await dragTo(page, 3, {x: 350, y: 140}, frame);
+  const beforeLeave = await getTargetsAndLabels(frame);
+  // on the doc header, over element 1 in the frame
+  await page.mouse.move(350, 60, {steps: 5});
+  await page.mouse.move(350, 61);
+  await page.mouse.move(350, 60);
+  const onBackend = await getTargetsAndLabels(frame);
+  await page.mouse.move(350, 140, {steps: 5});
+  await page.mouse.move(350, 141);
+  await page.mouse.move(350, 140);
+  const back = await getTargetsAndLabels(frame);
+  await page.mouse.up();
+
+  assert.deepEqual(beforeLeave, {targets: ['tt_content:1'], labels: 1});
+  assert.deepEqual(onBackend, {targets: [], labels: 0});
+  assert.deepEqual(back, {targets: ['tt_content:1'], labels: 1});
+  await page.close();
+});
+
+test('ve-content-element does not move when it is dropped after the mouse left the page', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  await moveDragTo(page, outsideOfPage);
+  await page.mouse.up();
+
+  assert.deepEqual(await getDragState(page), {visibleLines: 0, targets: 0, dragged: 0});
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:1', 'tt_content:2', 'tt_content:3'], changes: 0});
+  await page.close();
+});
+
+/**
+ * A container without padding and space between its columns, at the full width of the screen. The columns are at the
+ * top and at the bottom of the container, the elements fill the columns.
+ *
+ * @param {number} uid
+ * @param {[number, number[]][]} columns the colPos and the uids of the elements of each column
+ * @returns {string}
+ */
+function tightContainer(uid, columns) {
+  const areas = columns.map(([colPos, uids]) => `
+    <div style="flex: 1;">
+      <ve-content-area id="column${uid}-${colPos}" colPos="${colPos}" columnName="Column ${colPos}" target="1" tx_container_parent="${uid}">
+        ${uids.map(child => draggableElement(child, {colPos, style: 'height: 60px;'})).join('')}
+      </ve-content-area>
+    </div>`);
+  return `
+    <ve-content-element id="tt_content:${uid}" table="tt_content" uid="${uid}" pid="1" colPos="0" elementName="Container ${uid}" canModifyRecord canBeMoved style="display: block;">
+      <div style="display: flex;">${areas.join('')}</div>
+      <p id="text${uid}" style="position: absolute; top: 0; right: 0; margin: 0;">Container ${uid}</p>
+    </ve-content-element>`;
+}
+
+// element 1 (50px..130px), container 2 with two columns (150px..210px), container 5 with one column (210px..270px) and
+// element 7 (270px..350px), at the full width of the screen and without space between them
+const tightContainers = `
+  <div style="margin-top: 50px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${tightContainer(2, [[200, [3]], [201, [4]]])}
+      ${tightContainer(5, [[200, [6]]])}
+      ${draggableElement(7, {style: 'height: 80px;'})}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{name: string, top: number, left: number, right: number, isTarget: boolean}[]>} the visible drop lines
+ */
+async function getDropLines(page) {
+  return page.evaluate(async () => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone);
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return dropZones.filter(dropZone => dropZone.show).map((dropZone) => {
+      const host = dropZone.getRootNode().host;
+      const line = dropZone.getLineRect();
+      return {
+        name: `${dropZone.isTop ? 'start of' : 'after'} ${host.id}`,
+        top: Math.round(line.top + line.height / 2),
+        left: Math.round(line.left),
+        right: Math.round(line.right),
+        isTarget: dropZone.isTarget,
+      };
+    });
+  });
+}
+
+/**
+ * Moves the mouse to the point while the content element is dragged.
+ *
+ * @param {import('playwright').Page} page
+ * @param {{x: number, y: number}} point
+ * @returns {Promise<string|undefined>} the name of the drop line of the target, see getDropLines()
+ */
+async function moveDragTo(page, point) {
+  await page.mouse.move(point.x, point.y + 1);
+  await page.mouse.move(point.x, point.y);
+  return (await getDropLines(page)).find(line => line.isTarget)?.name;
+}
+
+test('ve-drop-zone draws the drop lines on the border of two containers one below the other, in the order of the document', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 200, y: 400});
+  const lines = (await getDropLines(page)).filter(line => line.top > 190 && line.top < 230).sort((a, b) => a.top - b.top || a.left - b.left);
+  await page.mouse.up();
+
+  assert.deepEqual(lines.map(({name, top}) => ({name, top})), [
+    {name: 'after tt_content:3', top: 200},
+    {name: 'after tt_content:4', top: 200},
+    {name: 'after tt_content:2', top: 210},
+    {name: 'start of column5-200', top: 220},
+  ]);
+  await page.close();
+});
+
+test('ve-content-element reaches each drop line on the border of two containers when the mouse moves a few pixels', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 200, y: 400});
+  const targets = [];
+  for (const point of [{x: 200, y: 199}, {x: 600, y: 199}, {x: 200, y: 210}, {x: 600, y: 221}, {x: 200, y: 266}, {x: 200, y: 274}]) {
+    targets.push(await moveDragTo(page, point));
+  }
+  await page.mouse.up();
+
+  assert.deepEqual(targets, [
+    'after tt_content:3',
+    'after tt_content:4',
+    'after tt_content:2',
+    'start of column5-200',
+    'after tt_content:6',
+    'after tt_content:5',
+  ]);
+  await page.close();
+});
+
+test('ve-drop-zone keeps the drop lines of a container at the full width of the screen on the screen', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const lines = await getDropLines(page);
+  await page.mouse.up();
+
+  // the round ends and the ring of the lines are on the screen
+  assert.deepEqual(lines.filter(line => line.left < 4 || line.right > 796), []);
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{crossingLines: number, coveredPoints: number}>} how many other lines cross the label of the target,
+ *   and at how many points of the label an other element is on top
+ */
+async function getCoverOfLabel(page) {
+  return page.evaluate(() => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone?.show);
+    // the mouse pointer goes through the lines, elementFromPoint() only finds them with pointer events
+    for (const dropZone of dropZones) {
+      dropZone.shadowRoot.append(Object.assign(document.createElement('style'), {textContent: '.dropArea, .label {pointer-events: auto !important;}'}));
+    }
+    const target = dropZones.find(dropZone => dropZone.isTarget);
+    const label = target.shadowRoot.querySelector('.label').getBoundingClientRect();
+    const crossingLines = dropZones.filter((dropZone) => {
+      const line = dropZone.getLineRect();
+      return dropZone !== target && line.bottom > label.top && line.top < label.bottom;
+    }).length;
+    let coveredPoints = 0;
+    // without the round ends of the label
+    for (let x = label.left + label.height; x < label.right - label.height; x += 10) {
+      for (let y = label.top + 0.5; y < label.bottom; y++) {
+        const element = target.shadowRoot.elementFromPoint(x, y);
+        if (!target.shadowRoot.querySelector('.label').contains(element)) {
+          coveredPoints++;
+        }
+      }
+    }
+    return {crossingLines, coveredPoints};
+  });
+}
+
+test('ve-drop-zone draws the label of the target over the other drop lines', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const target = await moveDragTo(page, {x: 400, y: 210});
+  const cover = await getCoverOfLabel(page);
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:2');
+  assert.ok(cover.crossingLines >= 2, `${cover.crossingLines} lines cross the label`);
+  assert.equal(cover.coveredPoints, 0);
+  await page.close();
+});
+
+test('ve-content-element moves to the line after a container that fills the whole width of the screen', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 210});
+  await page.mouse.up();
+
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'column5-200']), {
+    'area': ['tt_content:2', 'tt_content:1', 'tt_content:5', 'tt_content:7'],
+    'column5-200': ['tt_content:6'],
+  });
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<Record<string, string>>} the opacity of each visible drop line at the end of its transition, by the
+ *   name of getDropLines()
+ */
+async function getOpacityOfDropLines(page) {
+  return page.evaluate(async () => {
+    const hosts = document.querySelectorAll('ve-content-area, ve-content-element');
+    const dropZones = [...hosts].map(host => host.shadowRoot.querySelector('ve-drop-zone')).filter(dropZone => dropZone?.show);
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    const lines = dropZones.map(dropZone => dropZone.shadowRoot.querySelector('.dropArea'));
+    await Promise.all(lines.flatMap(line => line.getAnimations().map(animation => animation.finished)));
+    return Object.fromEntries(dropZones.map((dropZone, index) => {
+      const name = `${dropZone.isTop ? 'start of' : 'after'} ${dropZone.getRootNode().host.id}`;
+      return [name, getComputedStyle(lines[index]).opacity];
+    }));
+  });
+}
+
+test('ve-drop-zone dims the spread drop lines away from the target, so that they do not look like struck-through text', async () => {
+  const page = await openPageWithDragAndDrop(tightContainers);
+
+  await dragTo(page, 1, {x: 400, y: 400});
+  const target = await moveDragTo(page, {x: 400, y: 210});
+  const opacity = await getOpacityOfDropLines(page);
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:2');
+  const names = ['after tt_content:3', 'start of column5-200', 'after tt_content:6', 'after tt_content:5', 'after tt_content:7'];
+  assert.deepEqual(names.map(name => [name, opacity[name]]), [
+    // the group of the target
+    ['after tt_content:3', '0.8'],
+    ['start of column5-200', '0.8'],
+    // the group on the border of container 5 and element 7
+    ['after tt_content:6', '0.35'],
+    ['after tt_content:5', '0.35'],
+    // a line that is not spread
+    ['after tt_content:7', '0.8'],
+  ]);
+  await page.close();
+});
+
+/**
+ * @param {{width: number, elementName?: string, columnName: string, fontFamily?: string}} options
+ * @returns {string}
+ */
+function elementsWithNames({width, elementName, columnName, fontFamily = 'serif'}) {
+  return `
+    <div style="margin: 50px; width: ${width}px; font-family: ${fontFamily};">
+      <ve-content-area id="area" colPos="0" columnName="${columnName}" target="1">
+        ${[1, 2, 3].map(uid => draggableElement(uid, {elementName})).join('')}
+      </ve-content-area>
+    </div>
+    <div style="height: 400px;"></div>`;
+}
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<{text: string, isCut: boolean, left: number, right: number, line: {left: number, right: number}}|null>}
+ */
+async function getLabelOfTarget(page) {
+  return page.evaluate(async () => {
+    const dropZones = [document.getElementById('area'), ...document.querySelectorAll('ve-content-element')].map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    const target = dropZones.find(dropZone => dropZone.isTarget);
+    await target.updateComplete;
+    const label = target.shadowRoot.querySelector('.label');
+    if (!label) {
+      return null;
+    }
+    const rect = label.getBoundingClientRect();
+    const line = target.getLineRect();
+    return {
+      text: label.textContent.replace(/\s+/g, ' ').trim(),
+      isCut: label.scrollWidth > label.clientWidth,
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      line: {left: Math.round(line.left), right: Math.round(line.right)},
+    };
+  });
+}
+
+test('ve-drop-zone shows the whole label on a long drop line', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 700, elementName: 'Regular Text Element', columnName: 'Content area'}));
+
+  // below the last element, where the line is 700px long
+  await dragTo(page, 1, {x: 400, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.equal(label.text, 'frontend.after Regular Text Element frontend.inColumn Content area');
+  assert.equal(label.isCut, false);
+  assert.ok(label.right - label.left > 320, `the label is ${label.right - label.left}px wide`);
+  // on the middle of the line
+  assert.equal(label.left + label.right, label.line.left + label.line.right);
+  await page.close();
+});
+
+test('ve-drop-zone fits the label of a drop line in the font of the page, so it is not cut', async () => {
+  // at the largest size, the label is 304px wide in this font, the space on the label is 300px
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 250, columnName: 'Main', fontFamily: 'monospace'}));
+
+  await dragTo(page, 1, {x: 175, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.deepEqual({text: label.text, isCut: label.isCut}, {text: 'frontend.after Text 3 frontend.inColumn Main', isCut: false});
+  await page.close();
+});
+
+test('ve-drop-zone cuts the label of a drop line on a narrow screen, and keeps it on the screen', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithNames({width: 200, elementName: 'Text', columnName: 'Content area with a name that is too long for a narrow screen'}));
+  await page.setViewportSize({width: 300, height: 600});
+
+  await dragTo(page, 1, {x: 150, y: 380});
+  const label = await getLabelOfTarget(page);
+  await page.mouse.up();
+
+  assert.ok(label, 'the label is shown');
+  assert.equal(label.isCut, true);
+  assert.ok(label.left >= 8 && label.right <= 292, `the label is from ${label.left}px to ${label.right}px`);
+  await page.close();
+});
+
+test('ve-content-element keeps its landing flash when an animation of the site in it ends', async () => {
+  // a site fades the text in, also again when the element moves
+  const page = await openPageWithDragAndDrop(`
+    <style>
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+
+      #text1 {
+        animation: fade-in 0.1s;
+      }
+    </style>
+    ${elementsInColumn}`);
+
+  await dragTo(page, 1, {x: 250, y: 380});
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const whileFlashing = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-landed'));
+  await page.waitForTimeout(1000);
+  const afterFlash = await page.evaluate(() => document.getElementById('tt_content:1').classList.contains('ve-landed'));
+
+  assert.deepEqual({whileFlashing, afterFlash}, {whileFlashing: true, afterFlash: false});
+  await page.close();
+});
+
+/**
+ * Two columns side by side like elementsInTwoColumns, the right column has the restriction for the type of content.
+ *
+ * @param {string} restriction the attribute of the right column
+ * @returns {string}
+ */
+function elementsInTwoColumnsWithRestriction(restriction) {
+  return `
+    <div style="display: flex; gap: 40px; margin: 50px;">
+      <div style="width: 300px;">
+        <ve-content-area id="left" colPos="0" columnName="Left" target="1">${draggableElement(1)}${draggableElement(2)}</ve-content-area>
+      </div>
+      <div style="width: 300px;">
+        <ve-content-area id="right" colPos="1" columnName="Right" target="1" ${restriction}>${draggableElement(3, {colPos: 1, CType: 'image'})}${draggableElement(4, {colPos: 1, CType: 'image'})}</ve-content-area>
+      </div>
+    </div>
+    <div style="height: 400px;"></div>`;
+}
+
+for (const [name, restriction] of [
+  ['does not allow the type of the element', 'disallowedContentTypes="header, text"'],
+  ['allows only other types', 'allowedContentTypes="header, image"'],
+]) {
+  test(`ve-content-element does not move into a column under the mouse that ${name}`, async () => {
+    const page = await openPageWithDragAndDrop(elementsInTwoColumnsWithRestriction(restriction));
+
+    // in the right column, on the bottom of element 4 (150px..230px), 10px above the line after element 2
+    await dragTo(page, 1, {x: 540, y: 230});
+    const lines = await getDropLines(page);
+    await page.mouse.up();
+
+    assert.deepEqual(lines.map(({name, isTarget}) => ({name, isTarget})), [{name: 'after tt_content:2', isTarget: true}]);
+    assert.deepEqual(await getChildrenOfAreas(page, ['left', 'right']), {
+      left: ['tt_content:2', 'tt_content:1'],
+      right: ['tt_content:3', 'tt_content:4'],
+    });
+    assert.deepEqual(await page.evaluate(async () => {
+      const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+      return dataHandlerStore.cmdArray.map(cmd => cmd.tt_content[1].move.update.colPos);
+    }), [0]);
+    await page.close();
+  });
+}
+
+test('ve-content-element moves to the drop line nearest to the mouse, also over an element of the site that stops the drag events', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+  // for example the upload form of a site, which takes the files that are dropped on it
+  await page.evaluate(() => {
+    const form = document.getElementById('area').parentElement;
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+      form.addEventListener(type, event => event.stopPropagation());
+    }
+  });
+
+  // in element 3 (250px..330px), 20px above the line after it
+  await dragTo(page, 1, {x: 250, y: 320});
+  const target = (await getDropLines(page)).find(line => line.isTarget)?.name;
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:3');
+  assert.deepEqual(await getOrderAndChanges(page), {order: ['tt_content:2', 'tt_content:3', 'tt_content:1'], changes: 1});
+  await page.close();
+});
+
+/**
+ * @param {import('playwright').Page} page
+ * @param {{x: number, y: number}} point
+ * @returns {Promise<string>} the drop effect of the dragover event at the point, the browser shows it at the mouse
+ */
+async function getDropEffectAt(page, point) {
+  await page.evaluate(() => {
+    window.addEventListener('dragover', (event) => {
+      window.lastDropEffect = event.dataTransfer.dropEffect;
+    }, {once: true});
+  });
+  await moveDragTo(page, point);
+  return page.evaluate(() => window.lastDropEffect);
+}
+
+test('ve-content-element shows at the mouse that it cannot be dropped on its own place, and that it can be moved to a line', async () => {
+  const page = await openPageWithDragAndDrop(elementsInColumn);
+
+  // on element 2 (150px..230px)
+  await dragTo(page, 2, {x: 250, y: 190});
+  const onItself = await getDropEffectAt(page, {x: 250, y: 190});
+  const nearLine = await getDropEffectAt(page, {x: 250, y: 380});
+  await page.mouse.up();
+
+  assert.deepEqual({onItself, nearLine}, {onItself: 'none', nearLine: 'move'});
+  await page.close();
+});
+
+// a slider in a container: the frame of the slider is 300px wide and shows only the first slide, the second slide is
+// cut off at the right of the frame, from 350px to 650px
+const elementsWithSlider = `
+  <div style="margin: 50px; width: 300px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      ${draggableElement(2, {style: 'margin-bottom: 20px;', content: `
+        <div style="overflow: hidden;">
+          <div style="display: flex; width: 600px;">
+            <div style="width: 300px;">
+              <ve-content-area id="slide1" colPos="200" columnName="Slide 1" target="1" tx_container_parent="2">${draggableElement(3, {colPos: 200})}</ve-content-area>
+            </div>
+            <div style="width: 300px;">
+              <ve-content-area id="slide2" colPos="201" columnName="Slide 2" target="1" tx_container_parent="2">${draggableElement(4, {colPos: 201})}</ve-content-area>
+            </div>
+          </div>
+        </div>`})}
+    </ve-content-area>
+  </div>
+  <div style="height: 400px;"></div>`;
+
+test('ve-content-element does not move to a drop line that is cut off, for example on a slide that a slider does not show', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithSlider);
+  const slide2 = await page.locator('#slide2').boundingBox();
+
+  // right of the frame of the slider, on the cut-off slide 2, near the line after element 4
+  await dragTo(page, 1, {x: 500, y: slide2.y + slide2.height - 10});
+  const target = (await getDropLines(page)).find(line => line.isTarget)?.name;
+  await page.mouse.up();
+
+  assert.equal(target, 'after tt_content:3');
+  assert.deepEqual(await getChildrenOfAreas(page, ['area', 'slide1', 'slide2']), {
+    area: ['tt_content:2'],
+    slide1: ['tt_content:3', 'tt_content:1'],
+    slide2: ['tt_content:4'],
+  });
+  await page.close();
+});
+
+/**
+ * Counts the listeners of drag events on the window of the backend and on the window of the page in its frame.
+ *
+ * @param {import('playwright').Page} page with the backend, see openPageInBackend()
+ * @returns {Promise<() => Promise<{page: number, backend: number}>>}
+ */
+async function listenerCounter(page) {
+  const session = await page.context().newCDPSession(page);
+  // the scripts of a page run in the default context of its frame
+  const contextIds = new Map();
+  session.on('Runtime.executionContextCreated', ({context}) => {
+    if (!context.auxData.isDefault) {
+      return;
+    }
+    contextIds.set(context.auxData.frameId, context.id);
+  });
+  await session.send('Runtime.enable');
+  const {frameTree} = await session.send('Page.getFrameTree');
+  const count = async (contextId) => {
+    const {result} = await session.send('Runtime.evaluate', {expression: 'window', contextId});
+    const {listeners} = await session.send('DOMDebugger.getEventListeners', {objectId: result.objectId});
+    return listeners.filter(listener => ['dragover', 'dragleave', 'drop'].includes(listener.type)).length;
+  };
+  return async () => ({
+    page: await count(contextIds.get(frameTree.childFrames[0].frame.id)),
+    backend: await count(contextIds.get(frameTree.frame.id)),
+  });
+}
+
+test('ve-content-element moves once on each drop of two drags one after the other, and removes the listeners after each drag', async () => {
+  const {page, frame} = await openPageInBackend(elementsInColumn);
+  const countListeners = await listenerCounter(page);
+  const before = await countListeners();
+
+  // the frame starts 100px from the left: near the line after the last element, at 340px in the frame; the doc header
+  // lies over element 1
+  await dragTo(page, 2, {x: 350, y: 380}, frame);
+  const whileDragged = await countListeners();
+  await page.mouse.up();
+  const afterFirstDrop = await countListeners();
+  // the moved element slides to its new place
+  await page.waitForTimeout(500);
+  await dragTo(page, 3, {x: 350, y: 380}, frame);
+  await page.mouse.up();
+  const afterSecondDrop = await countListeners();
+  const moves = await frame.evaluate(async () => {
+    const {dataHandlerStore} = await import('@typo3/visual-editor/Frontend/stores/data-handler-store');
+    return dataHandlerStore.cmdArray.map(cmd => Object.entries(cmd.tt_content).map(([uid, actions]) => `${Object.keys(actions)} ${uid}`).join());
+  });
+
+  assert.ok(whileDragged.page > before.page, 'the page listens to the drag');
+  assert.ok(whileDragged.backend > before.backend, 'the backend listens to the drag');
+  assert.deepEqual(afterFirstDrop, before);
+  assert.deepEqual(afterSecondDrop, before);
+  assert.deepEqual(moves, ['move 2', 'move 3']);
+  assert.deepEqual(await frame.evaluate(() => [...document.getElementById('area').children].map(child => child.id)), ['tt_content:1', 'tt_content:2', 'tt_content:3']);
+  await page.close();
 });

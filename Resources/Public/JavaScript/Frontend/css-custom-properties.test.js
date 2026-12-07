@@ -22,7 +22,7 @@ const importMap = {
 const backendHtml = `<!doctype html>
 <html lang="en">
 <head>
-  <style>:root {--typo3-state-primary-bg: rgb(0, 0, 200); --typo3-state-success-bg: rgb(0, 100, 0);}</style>
+  <style>:root {--typo3-state-primary-bg: rgb(0, 0, 200); --typo3-state-success-bg: rgb(0, 100, 0); --typo3-state-default-border-color: rgb(0, 0, 100);}</style>
 </head>
 <body><iframe src="/page" width="600" height="400"></iframe></body>
 </html>`;
@@ -136,6 +136,18 @@ test('containers keep their own default color in the backend, as the backend the
 
   assert.equal(await getProperty(frame, 'probe', '--ve-container-accent'), '#c2410c');
   await page.close();
+});
+
+test('the button to create new content takes the border of the default button of the backend', async () => {
+  const withoutBackend = await openPage({inBackend: false});
+  const inBackend = await openPage();
+
+  assert.deepEqual(
+    [await getProperty(withoutBackend.frame, 'probe', '--ve-button-border-color'), await getProperty(inBackend.frame, 'probe', '--ve-button-border-color')],
+    ['#afadb8', 'rgb(0, 0, 100)'],
+  );
+  await withoutBackend.page.close();
+  await inBackend.page.close();
 });
 
 test('a site changes the accent color with its own CSS, also when the backend theme sets it', async () => {
