@@ -375,16 +375,24 @@ export class VeContentElement extends LitElement {
    * The frame of a column of this container covers the column and the frames of the content elements in it, which can
    * stick out of the column around their fields. So the column visually contains its content elements.
    * The columns show while this container is active, see editable.css.
+   *
+   * @return {Map<HTMLElement, {top: number, left: number, width: number, height: number}>} empty while the columns do not show
    */
-  #updateColumns() {
-    if (!this.#hasActiveColumns()) {
-      return;
-    }
+  #measureColumns() {
     const rects = new Map();
+    if (!this.#hasActiveColumns()) {
+      return rects;
+    }
     for (const column of this.#getOwnColumns()) {
       rects.set(column, this.#computeColumnRect(column));
     }
-    // first all measurements, then all changes, so the browser computes the layout only once
+    return rects;
+  }
+
+  /**
+   * @param rects {Map<HTMLElement, {top: number, left: number, width: number, height: number}>}
+   */
+  #setColumnProperties(rects) {
     for (const [column, rect] of rects) {
       setRectProperties(column, '--_ve-column', rect);
     }
@@ -525,14 +533,19 @@ export class VeContentElement extends LitElement {
     this.#updateFrameAndColumns();
   }
 
+  /**
+   * First all measurements, then all changes, so the browser does not compute the layout again between them.
+   * #updateFrame() measures the frame before it changes it.
+   */
   #updateFrameAndColumns() {
+    const columnRects = this.#measureColumns();
     // a container under a drag shows its columns, but no frame
     if (!this.#hasFrameArea()) {
-      this.#updateColumns();
+      this.#setColumnProperties(columnRects);
       return;
     }
     this.#updateFrame();
-    this.#updateColumns();
+    this.#setColumnProperties(columnRects);
     this.#updateActionBar();
   }
 
