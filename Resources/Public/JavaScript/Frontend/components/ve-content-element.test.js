@@ -1228,6 +1228,111 @@ test('ve-content-area draws the frames of two columns side by side around their 
   await page.close();
 });
 
+// two containers one below the other, each with a column and a content element that the editor can drag
+// the cut-out around the text field sticks out of the column
+const twoContainersWithElements = `
+  ${[[1, 3, 'first', 'Left'], [2, 4, 'second', 'Right']].map(([uid, childUid, id, columnName]) => `
+    <ve-content-element id="${id}" table="tt_content" uid="${uid}" elementName="Container" canModifyRecord style="display: block; margin: 40px 50px; padding: 20px;">
+      <p id="${id}Text" style="margin: 0 0 20px;">Container</p>
+      <div>
+        <ve-content-area id="${id}Column" target="1" colPos="200" columnName="${columnName}" tx_container_parent="${uid}">
+          <ve-content-element id="tt_content:${childUid}" table="tt_content" uid="${childUid}" pid="1" colPos="200" tx_container_parent="${uid}" elementName="Text" canModifyRecord canBeMoved style="display: block; height: 60px;">
+            <p id="text${childUid}" style="margin: 0;"><ve-editable-text style="display: block;">Text ${childUid}</ve-editable-text></p>
+            <p style="margin: 0;"></p>
+          </ve-content-element>
+        </ve-content-area>
+      </div>
+    </ve-content-element>`).join('')}
+  <div id="belowContainers" style="height: 400px;"></div>`;
+
+/**
+ * @param {import('playwright').Page} page
+ * @returns {Promise<string[]>} the visibility of the column of the first and of the second container
+ */
+async function getVisibilityOfTwoColumns(page) {
+  return page.evaluate(async () => {
+    await Promise.all(['first', 'second'].map(id => document.getElementById(id).updateComplete));
+    return Promise.all(['firstColumn', 'secondColumn'].map(async (id) => {
+      const area = document.getElementById(id);
+      await area.updateComplete;
+      return getComputedStyle(area.shadowRoot.querySelector('.column')).visibility;
+    }));
+  });
+}
+
+/**
+ * Picks the content element up by its action bar and moves the mouse over the element, without letting it go.
+ *
+ * @param {import('playwright').Page} page
+ * @param {number} uid
+ * @param {string} selector of the element under the mouse at the end
+ * @returns {Promise<void>}
+ */
+async function dragOverElement(page, uid, selector) {
+  await page.evaluate(() => Promise.all([
+    import('@typo3/visual-editor/Frontend/components/ve-drag-handle'),
+    import('@typo3/visual-editor/Frontend/components/ve-drop-zone'),
+  ]));
+  await page.hover(`#text${uid}`);
+  const handle = await page.locator(`ve-drag-handle[uid="${uid}"]`).boundingBox();
+  await page.mouse.move(handle.x + 10, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 20, handle.y + 20, {steps: 3});
+  const target = await page.locator(selector).boundingBox();
+  const point = {x: target.x + 10, y: target.y + target.height / 2};
+  await page.mouse.move(point.x, point.y, {steps: 5});
+  // the moves in steps do not reach the page as dragover events, each of these moves does
+  await page.mouse.move(point.x, point.y + 1);
+  await page.mouse.move(point.x, point.y);
+}
+
+test('ve-content-element hides the columns of its container while the editor drags it out of the container', async () => {
+  const page = await openPageWithContentAreas(twoContainersWithElements);
+  try {
+    await dragOverElement(page, 3, '#belowContainers');
+
+    assert.deepEqual(await getVisibilityOfTwoColumns(page), ['hidden', 'hidden']);
+    await page.mouse.up();
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element shows the columns of the container under the mouse while the editor drags a content element', async () => {
+  const page = await openPageWithContentAreas(twoContainersWithElements);
+  try {
+    await dragOverElement(page, 3, '#text4');
+
+    assert.deepEqual(await getVisibilityOfTwoColumns(page), ['hidden', 'visible']);
+    // the frame of the column covers the cut-out of the text field
+    const isAroundCutOut = await page.evaluate(() => {
+      const area = document.getElementById('secondColumn');
+      return area.shadowRoot.querySelector('.column').getBoundingClientRect().left < area.getBoundingClientRect().left;
+    });
+    assert.equal(isAroundCutOut, true);
+    await page.mouse.up();
+  } finally {
+    await page.close();
+  }
+});
+
+test('ve-content-element shows no columns of the container that the editor dragged the content element out of after the drop', async () => {
+  const page = await openPageWithContentAreas(twoContainersWithElements);
+  try {
+    // on the drop zone below the content element in the column of the second container
+    await dragOverElement(page, 3, '[id="tt_content:4"] .dropArea');
+    await page.mouse.up();
+
+    const order = await page.evaluate(() => [...document.getElementById('secondColumn').children].map(child => child.id));
+    assert.deepEqual(order, ['tt_content:4', 'tt_content:3']);
+    assert.equal((await getVisibilityOfTwoColumns(page))[0], 'hidden');
+    await page.hover('#text4');
+    assert.deepEqual(await getVisibilityOfTwoColumns(page), ['hidden', 'visible']);
+  } finally {
+    await page.close();
+  }
+});
+
 /**
  * @param {import('playwright').Page} page
  * @returns {Promise<{frame: number[], host: number[], field: number[]}>} left, top, right and bottom of each

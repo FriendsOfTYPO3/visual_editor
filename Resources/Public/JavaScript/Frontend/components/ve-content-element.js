@@ -22,6 +22,21 @@ const BADGE_INSET = 8; // px
 const BADGE_NEAR_DISTANCE = 40; // px
 
 /**
+ * The browser sends no mouse events during a drag. At the end of a drag, Chromium sends mouseover events for the
+ * position where the drag started, not for the position of the drop. The next mousemove event has the correct position.
+ */
+let isMousePositionStale = false;
+dragInProgressStore.addEventListener('change', () => {
+  if (dragInProgressStore.value) {
+    return;
+  }
+  isMousePositionStale = true;
+});
+document.addEventListener('mousemove', () => {
+  isMousePositionStale = false;
+}, {capture: true, passive: true});
+
+/**
  * @extends {HTMLElement}
  */
 /**
@@ -114,6 +129,7 @@ export class VeContentElement extends LitElement {
     hasActiveDescendant: {type: Boolean, state: true, attribute: false},
     isActionBarInside: {type: Boolean, state: true, attribute: false},
     dragInProgress: {type: Boolean, state: true, attribute: false},
+    isDragOver: {type: Boolean, state: true, attribute: false},
     showElementOverlay: {type: Boolean, attribute: false},
   };
 
@@ -192,6 +208,7 @@ export class VeContentElement extends LitElement {
     this.unsubscribeSyncContentElementMoved = null;
     this.showHidden = showHiddenActive.get();
     this.isFocusVisibleWithin = false;
+    this.isDragOver = false;
     this.resizeObserver = new ResizeObserver(() => {
       if (this.#hasFrameArea()) {
         this.#updateFrame();
@@ -200,18 +217,16 @@ export class VeContentElement extends LitElement {
       }
     });
     this.addEventListener('mouseenter', () => {
-      clearTimeout(this.leaveTimer);
-      this.isHovered = true;
-      setTimeout(calculateAllDebounced);
-    });
-    this.addEventListener('mouseover', () => {
-      clearTimeout(this.leaveTimer);
-      if (this.isHovered) {
+      if (isMousePositionStale) {
         return;
       }
+      clearTimeout(this.leaveTimer);
       this.isHovered = true;
       setTimeout(calculateAllDebounced);
     });
+    this.addEventListener('mouseover', () => this.#onMouseOver());
+    // the mouseover events before the first mousemove after a drag are ignored, see isMousePositionStale
+    this.addEventListener('mousemove', () => this.#onMouseOver());
     this.addEventListener('mouseleave', () => {
       // short grace period, so the pointer can cross the gap between the element and its action bar
       this.leaveTimer = setTimeout(() => {
@@ -225,6 +240,17 @@ export class VeContentElement extends LitElement {
     });
     this.addEventListener('focusout', () => {
       this.isFocusVisibleWithin = false;
+    });
+    // during a drag, the browser sends no mouse events
+    this.addEventListener('dragenter', () => {
+      this.isDragOver = true;
+    });
+    this.addEventListener('dragleave', (event) => {
+      // from one part of this element to an other part
+      if (this.contains(event.relatedTarget)) {
+        return;
+      }
+      this.isDragOver = false;
     });
   }
 
@@ -293,6 +319,18 @@ export class VeContentElement extends LitElement {
     super.disconnectedCallback();
   }
 
+  #onMouseOver() {
+    if (isMousePositionStale) {
+      return;
+    }
+    clearTimeout(this.leaveTimer);
+    if (this.isHovered) {
+      return;
+    }
+    this.isHovered = true;
+    setTimeout(calculateAllDebounced);
+  }
+
   /**
    * The frame shows on hover and on a visible focus. The stripes of a hidden element always cover its area.
    *
@@ -339,7 +377,7 @@ export class VeContentElement extends LitElement {
    * The columns show while this container is active, see editable.css.
    */
   #updateColumns() {
-    if (!(this.isHovered || this.isFocusVisibleWithin)) {
+    if (!this.#hasActiveColumns()) {
       return;
     }
     const rects = new Map();
@@ -353,6 +391,19 @@ export class VeContentElement extends LitElement {
     for (const [column, rect] of rects) {
       setRectProperties(column, '--_ve-column', rect);
     }
+  }
+
+  /**
+   * The columns of a container show while the container is under the mouse or has the keyboard focus. During a drag,
+   * the browser sends no mouse events, so the columns show while the drag is over the container.
+   *
+   * @return {boolean}
+   */
+  #hasActiveColumns() {
+    if (this.dragInProgress) {
+      return this.isDragOver;
+    }
+    return this.isHovered || this.isFocusVisibleWithin;
   }
 
   /**
@@ -399,6 +450,26 @@ export class VeContentElement extends LitElement {
    */
   willUpdate(changedProperties) {
     this.#followPointerOnChange(changedProperties);
+    this.#resetPointerStateOnDrag(changedProperties);
+  }
+
+  /**
+   * During a drag, the browser sends no mouse events: the element under the mouse at the start of the drag stays
+   * hovered until the mouse moves after the drop. The next mouse event after the drop sets the hover again.
+   *
+   * @param changedProperties {Map<PropertyKey, unknown>}
+   */
+  #resetPointerStateOnDrag(changedProperties) {
+    if (!changedProperties.has('dragInProgress')) {
+      return;
+    }
+    // a drop ends the drag without a dragleave event
+    if (!this.dragInProgress) {
+      this.isDragOver = false;
+      return;
+    }
+    clearTimeout(this.leaveTimer);
+    this.isHovered = false;
   }
 
   /**
@@ -408,10 +479,12 @@ export class VeContentElement extends LitElement {
    * @param changedProperties {Map<PropertyKey, unknown>}
    */
   #updateFrameOnChange(changedProperties) {
-    if (!this.#hasFrameArea()) {
+    if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden', 'isDragOver', 'dragInProgress'])) {
       return;
     }
-    if (!hasAnyChanged(changedProperties, ['isHovered', 'isFocusVisibleWithin', 'isHidden'])) {
+    // a container under a drag shows its columns, but no frame
+    if (!this.#hasFrameArea()) {
+      this.#updateColumns();
       return;
     }
     this.#updateFrame();
@@ -662,7 +735,7 @@ export class VeContentElement extends LitElement {
     // hide the whole element when "Show hidden" is off and this element is hidden
     this.classList.toggle('ve-hidden', this.hideBecauseHidden);
     // editable.css shows the columns of an active container
-    this.classList.toggle('ve-active', this.isHovered || this.isFocusVisibleWithin);
+    this.classList.toggle('ve-active', this.#hasActiveColumns());
   }
 
   render() {
