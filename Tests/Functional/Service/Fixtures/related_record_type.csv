@@ -1,0 +1,4 @@
+"sys_file"
+,"uid","pid","type","storage","identifier","name"
+,1,0,2,0,"/image.jpg","image.jpg"
+,2,0,4,0,"/video.mp4","video.mp4"

@@ -11,7 +11,6 @@ use TYPO3\CMS\Core\Domain\RecordFactory;
 use TYPO3\CMS\Core\Domain\RecordInterface;
 use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Schema\Field\NumberFieldType;
-use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\DomainObject\DomainObjectInterface;
 use TYPO3\CMS\Frontend\Page\PageInformation;
@@ -19,6 +18,7 @@ use TYPO3\CMS\VisualEditor\EditableResult\Input;
 use TYPO3\CMS\VisualEditor\Service\EditModeService;
 use TYPO3\CMS\VisualEditor\Service\LocalizationService;
 use TYPO3\CMS\VisualEditor\Service\ModelToRawRecordService;
+use TYPO3\CMS\VisualEditor\Service\RecordSchemaResolver;
 use TYPO3Fluid\Fluid\Core\Rendering\RenderingContextInterface;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
 use TYPO3Fluid\Fluid\Core\ViewHelper\InvalidArgumentValueException;
@@ -60,7 +60,7 @@ final class NumberViewHelper extends AbstractViewHelper
     public function __construct(
         private readonly EditModeService $editModeService,
         private readonly RecordFactory $recordFactory,
-        private readonly TcaSchemaFactory $tcaSchema,
+        private readonly RecordSchemaResolver $recordSchemaResolver,
         private readonly LocalizationService $localizationService,
         private readonly ModelToRawRecordService $modelToRawRecordService,
     ) {
@@ -127,7 +127,7 @@ final class NumberViewHelper extends AbstractViewHelper
         }
 
         $table = $record->getMainType();
-        $schema = $this->tcaSchema->get($record->getFullType());
+        $schema = $this->recordSchemaResolver->getSchemaForField($record, $field);
         $fieldSchema = $schema->getField($field);
         if (!$fieldSchema instanceof NumberFieldType) {
             throw new InvalidArgumentException(

@@ -6,6 +6,7 @@ namespace TYPO3\CMS\VisualEditor\ViewHelpers\Render;
 
 use InvalidArgumentException;
 use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Configuration\Richtext as RichtextConfiguration;
 use TYPO3\CMS\Core\Domain\Exception\RecordPropertyNotFoundException;
 use TYPO3\CMS\Core\Domain\RecordFactory;
@@ -16,7 +17,6 @@ use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Page\AssetCollector;
 use TYPO3\CMS\Core\Schema\Field\InputFieldType;
 use TYPO3\CMS\Core\Schema\Field\TextFieldType;
-use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\DomainObject\DomainObjectInterface;
 use TYPO3\CMS\Fluid\ViewHelpers\Format\HtmlViewHelper as FormatHtmlViewHelper;
@@ -30,6 +30,7 @@ use TYPO3\CMS\VisualEditor\EditableResult\RichText;
 use TYPO3\CMS\VisualEditor\Service\EditModeService;
 use TYPO3\CMS\VisualEditor\Service\LocalizationService;
 use TYPO3\CMS\VisualEditor\Service\ModelToRawRecordService;
+use TYPO3\CMS\VisualEditor\Service\RecordSchemaResolver;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
 use TYPO3Fluid\Fluid\Core\ViewHelper\InvalidArgumentValueException;
 use TYPO3Fluid\Fluid\Core\ViewHelper\TagBuilder;
@@ -68,7 +69,7 @@ final class TextViewHelper extends AbstractViewHelper
     public function __construct(
         private readonly EditModeService $editModeService,
         private readonly RecordFactory $recordFactory,
-        private readonly TcaSchemaFactory $tcaSchema,
+        private readonly RecordSchemaResolver $recordSchemaResolver,
         private readonly RteHtmlParser $rteHtmlParser,
         private readonly AssetCollector $assetCollector,
         private readonly RichTextConfigurationService $richTextConfigurationService,
@@ -150,7 +151,7 @@ final class TextViewHelper extends AbstractViewHelper
 
         $canEdit = $this->editModeService->canEditField($record, $field, $request);
 
-        $schema = $this->tcaSchema->get($record->getFullType());
+        $schema = $this->recordSchemaResolver->getSchemaForField($record, $field);
         $tableLabel = $schema->getTitle($this->localizationService->tryTranslation(...));
 
         $fieldSchema = $schema->getField($field);
@@ -288,7 +289,7 @@ final class TextViewHelper extends AbstractViewHelper
             return new RichText($label, $escapedValue, $value === '', $value);
         }
 
-        [$options, $processingConfiguration] = $this->getOptions($record, $field->getName());
+        [$options, $processingConfiguration] = $this->getOptions($record, $field);
         $escapedValue = $this->rteHtmlParser->transformTextForRichTextEditor($value, $processingConfiguration);
 
         $tag = GeneralUtility::makeInstance(TagBuilder::class);
@@ -315,29 +316,30 @@ final class TextViewHelper extends AbstractViewHelper
     /**
      * @return array{0:string, 1:array<mixed>}
      */
-    private function getOptions(RecordInterface $record, string $field): array
+    private function getOptions(RecordInterface $record, TextFieldType $field): array
     {
-        $schema = $this->tcaSchema->get($record->getFullType());
+        $row = ($record->getRawRecord() ?? $record)->toArray();
+        // The DataHandler gives this type to the rich text configuration on save.
+        $recordType = (string)BackendUtility::getTCAtypeValue($record->getMainType(), $row);
         $richtextConfiguration = $this->richtext->getConfiguration(
             $record->getMainType(),
-            $field,
+            $field->getName(),
             $record->getPid(),
-            $record->getRecordType() ?? '',
-            $schema->getField($field)->getConfiguration(),
+            $recordType,
+            $field->getConfiguration(),
         );
 
-        $rawRecord = $record->getRawRecord() ?? $record;
         $richTextConfigurationServiceDto = new RichTextConfigurationServiceDto(
             tableName: $record->getMainType(),
             uid: $record->getComputedProperties()->getLocalizedUid() ?: $record->getComputedProperties()->getVersionedUid() ?: $record->getUid(),
-            fieldName: $field,
-            recordTypeValue: $record->getRecordType() ?? '',
+            fieldName: $field->getName(),
+            recordTypeValue: $recordType,
             effectivePid: $record->getPid(),
             richtextConfigurationName: $richtextConfiguration['preset'],
             label: 'Text',
             placeholder: '',
             readOnly: false,
-            data: $rawRecord->toArray(),
+            data: $row,
             additionalConfiguration: $richtextConfiguration['editor']['config'] ?? [],
             externalPlugins: $richtextConfiguration['editor']['externalPlugins'] ?? [],
         );

@@ -1,0 +1,6 @@
+# Preset with the toolbar item "underline" only, to find out which preset the editor uses
+editor:
+  config:
+    toolbar:
+      items:
+        - underline
