@@ -327,3 +327,49 @@ test('spotlight takes the padding of a cut-out from the custom properties of the
   );
   await page.close();
 });
+
+const roundedTarget = `
+  <div style="height: 100px;"></div>
+  <div class="target" id="corners" style="margin-left: 100px; width: 200px; height: 100px; --_ve-cutout-padding-inline: 0; --_ve-cutout-padding-block: 0; --_ve-cutout-radius: 20px; --_ve-cutout-round: not-top-left;"></div>`;
+
+/**
+ * Returns whether the spotlight dims the pixel of the screen at each point. The page is white, the spotlight is dark.
+ *
+ * @param {import('playwright').Page} page
+ * @param {Record<string, [number, number]>} points
+ * @returns {Promise<Record<string, boolean>>}
+ */
+async function getDimmedPoints(page, points) {
+  const dimmed = {};
+  for (const [name, [x, y]] of Object.entries(points)) {
+    const pixel = await page.screenshot({clip: {x, y, width: 1, height: 1}});
+    dimmed[name] = await page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = new OffscreenCanvas(1, 1);
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, 1, 1).data[0] < 200;
+    }, 'data:image/png;base64,' + pixel.toString('base64'));
+  }
+  return dimmed;
+}
+
+test('spotlight rounds only the corners of a cut-out that the element names', async () => {
+  const page = await openPage(roundedTarget);
+  await page.evaluate(() => window.spotlight.highlight('.target'));
+  await waitForFrames(page);
+
+  // like the frame of a content element, where the action bar sits on the top left corner
+  const rect = await page.evaluate(() => document.getElementById('corners').getBoundingClientRect().toJSON());
+  const dimmed = await getDimmedPoints(page, {
+    topLeft: [rect.left + 2, rect.top + 2],
+    topRight: [rect.right - 3, rect.top + 2],
+    bottomRight: [rect.right - 3, rect.bottom - 3],
+    bottomLeft: [rect.left + 2, rect.bottom - 3],
+  });
+
+  assert.deepEqual(dimmed, {topLeft: false, topRight: true, bottomRight: true, bottomLeft: true});
+  await page.close();
+});

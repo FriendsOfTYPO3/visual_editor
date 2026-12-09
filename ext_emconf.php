@@ -11,7 +11,7 @@ $EM_CONF[$_EXTKEY] = [
     'version' => 'dev-',
     'constraints' => [
         'depends' => [
-            'php' => '8.2.0-8.5.99',
+            'php' => '8.2.0-8.6.99',
             'typo3' => '13.0.0-14.4.99',
         ],
         'conflicts' => [],

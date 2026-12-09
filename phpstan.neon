@@ -8,6 +8,7 @@ parameters:
   typo3:
     requestGetAttributeMapping:
       pageContext: TYPO3\CMS\Backend\Context\PageContext|null
+      csp.policyBag: TYPO3\CMS\Core\Security\ContentSecurityPolicy\Middleware\PolicyBag|null
   excludePaths:
     - Tests/Functional/Fixtures/Extensions/blog_example
 

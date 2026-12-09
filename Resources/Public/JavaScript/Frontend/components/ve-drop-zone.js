@@ -1,4 +1,4 @@
-import {css, html, LitElement} from 'lit';
+import {css, html, LitElement, render} from 'lit';
 import {lll} from '@typo3/core/lit-helper.js';
 import {classMap} from 'lit/directives/class-map.js';
 import {styleMap} from 'lit/directives/style-map.js';
@@ -6,10 +6,38 @@ import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messagi
 import {dragInProgressStore} from '@typo3/visual-editor/Frontend/stores/drag-store';
 import {flipInsertBefore} from '@typo3/visual-editor/Frontend/flip-insert-before';
 import {dataHandlerStore} from '@typo3/visual-editor/Frontend/stores/data-handler-store';
-import {autoNoOverlap, calculateAllDebounced} from '@typo3/visual-editor/Frontend/auto-no-overlap';
-import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
+import {confirmInModal} from '@typo3/visual-editor/Frontend/confirm-in-modal';
+import {registerDropZone, unregisterDropZone} from '@typo3/visual-editor/Frontend/drop-targeting';
+import {DROP_ZONE_LABEL_FIT_DEFAULTS, fitDropZoneLabel, getVariantText} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting';
+import {placeLabel, placeLineAfter, placeLineAtStart} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line';
+import {NO_SHIFT} from '@typo3/visual-editor/Frontend/components/ve-drop-zone/coincident-lines';
 
-const DROP_ZONE_LABEL_EDGE_LEEWAY = 5;
+// the label on the line of the target: shorter variants of the text before a smaller font
+const LABEL = {
+  // as wide as the line, but at least this wide, also on a vertical line
+  minWidth: 320,
+  paddingInline: 10,
+  fontSize: 13,
+  minFontSize: 12,
+  screenMargin: 8,
+};
+
+/**
+ * @param {number|undefined} value
+ * @returns {string|undefined}
+ */
+const px = value => value === undefined ? undefined : `${value}px`;
+
+/**
+ * @param {Element} element a child of a content area
+ * @returns {boolean}
+ */
+function isShownContentElement(element) {
+  if (element.localName !== 've-content-element') {
+    return false;
+  }
+  return !element.classList.contains('ve-hidden');
+}
 
 /**
  * @extends {HTMLElement}
@@ -26,7 +54,10 @@ export class VeDropZone extends LitElement {
     tx_container_parent: {type: Number},
 
     show: {type: Boolean, state: true, attribute: false},
-    isDragHovering: {type: Boolean, state: true, attribute: false},
+    isTarget: {type: Boolean, state: true, attribute: false},
+    isDimmed: {type: Boolean, state: true, attribute: false},
+    placement: {type: Object, state: true, attribute: false},
+    shift: {type: Object, state: true, attribute: false},
     error: {type: String, state: true, attribute: false},
     labelFit: {type: Object, state: true, attribute: false},
   };
@@ -100,10 +131,13 @@ export class VeDropZone extends LitElement {
 
   constructor() {
     super();
-    this.isDragHovering = false;
+    this.isTarget = false;
+    this.isDimmed = false;
+    this.placement = null;
+    this.shift = NO_SHIFT;
     this.labelFit = {
       variant: 'full',
-      fontSize: DROP_ZONE_LABEL_FIT_DEFAULTS.maxFontSize,
+      fontSize: LABEL.fontSize,
       lineCount: 1,
       hidden: false,
     };
@@ -114,72 +148,99 @@ export class VeDropZone extends LitElement {
     super.connectedCallback();
 
     dragInProgressStore.addEventListener('change', this.onDragInProgressChange);
+    registerDropZone(this);
   }
 
   disconnectedCallback() {
     dragInProgressStore.removeEventListener('change', this.onDragInProgressChange);
-    this.dragOverTimeout && clearTimeout(this.dragOverTimeout);
-    this.resizeObserver?.disconnect();
+    unregisterDropZone(this);
 
     super.disconnectedCallback();
   }
 
-  firstUpdated(changedProperties) {
-    const dropArea = this.shadowRoot.querySelector('.dropArea');
-    autoNoOverlap(dropArea, 've-drop-zone');
-    this.resizeObserver = new ResizeObserver(() => this.#updateLabelFit());
-    this.resizeObserver.observe(dropArea);
-    this.#updateLabelFit();
+  willUpdate(changedProperties) {
+    if (!this.isTarget) {
+      return;
+    }
+    if (changedProperties.has('isTarget')) {
+      this.labelFit = this.#fitLabel();
+      return;
+    }
+    if (changedProperties.has('placement')) {
+      this.labelFit = this.#fitLabel();
+      return;
+    }
+    if (changedProperties.has('shift')) {
+      this.labelFit = this.#fitLabel();
+    }
   }
 
   updated(changedProperties) {
-    if (
-      changedProperties.has('show')
-      || changedProperties.has('target')
-      || changedProperties.has('colPos')
-      || changedProperties.has('columnName')
-      || changedProperties.has('tx_container_parent')
-    ) {
-      requestAnimationFrame(() => this.#updateLabelFit());
+    if (!this.isTarget) {
+      return;
+    }
+    if (changedProperties.has('isTarget')) {
+      this.placeLabel();
+      return;
+    }
+    if (changedProperties.has('placement')) {
+      this.placeLabel();
+      return;
+    }
+    if (changedProperties.has('shift')) {
+      this.placeLabel();
     }
   }
 
   /**
-   * @param {DragEvent} event
+   * Keeps the label of the target on the screen, also while the page scrolls.
    */
-  _dragOver(event) {
-    const isVEDrag = event.dataTransfer.types.includes('text/ve-drag');
-    if (isVEDrag) {
-      event.preventDefault();
+  placeLabel() {
+    const label = this.shadowRoot.querySelector('.label');
+    if (!label) {
+      return;
     }
-    event.dataTransfer.dropEffect = event.ctrlKey ? 'copy' : 'move';
+    const screen = {width: document.documentElement.clientWidth, height: document.documentElement.clientHeight};
+    const size = {width: label.offsetWidth, height: label.offsetHeight};
+    const {left, top} = placeLabel(this.getLineRect(), size, screen, LABEL.screenMargin);
+    label.style.left = `${left}px`;
+    label.style.top = `${top}px`;
+  }
 
-    this.isDragHovering = true;
-    // fallback timeout to reset the hovering state
-    this.dragOverTimeout && clearTimeout(this.dragOverTimeout);
-    this.dragOverTimeout = setTimeout(() => {
-      this.isDragHovering = false;
-    }, 200);
+  /**
+   * @return {Element} the content area the dragged element goes into
+   */
+  get contentArea() {
+    const host = this.getRootNode().host;
+    return host.localName === 've-content-area' ? host : host.parentElement;
+  }
+
+  /**
+   * @return {DOMRect|null}
+   */
+  getLineRect() {
+    return this.shadowRoot?.querySelector('.dropArea')?.getBoundingClientRect() ?? null;
+  }
+
+  /**
+   * @return {{y: number, left: number, right: number}|null} the horizontal line on the screen, without its shift
+   */
+  getHorizontalLine() {
+    if (!this.show) {
+      return null;
+    }
+    if (this.placement?.shape !== 'horizontal') {
+      return null;
+    }
+    const origin = this.#getOrigin();
+    const left = origin.left + this.placement.left;
+    return {y: origin.top + this.placement.top, left, right: left + this.placement.width};
   }
 
   /**
    * @param {DragEvent} event
    */
-  _dragEnter(event) {
-    this.isDragHovering = true;
-  }
-
-  /**
-   * @param {DragEvent} event
-   */
-  _dragLeave(event) {
-    this.isDragHovering = false;
-  }
-
-  /**
-   * @param {DragEvent} event
-   */
-  async _drop(event) {
+  async drop(event) {
     const dataString = event.dataTransfer.getData('text/ve-drag');
     if (!dataString) {
       return;
@@ -203,10 +264,14 @@ export class VeDropZone extends LitElement {
     if (event.dataTransfer.dropEffect === 'copy') {
       // For copy we ask the user and if confirmed we do an immediate call useDataHandler
       // if not, we do nothing
-      const question = dataHandlerStore.changesCount > 0 ? lll('frontend.confirmCopy.saveAll') : lll('frontend.confirmCopy');
-      // TODO use modal dialog from core
-      const confirmCopy = confirm(question);
-      if (!confirmCopy) {
+      const hasChanges = dataHandlerStore.changesCount > 0;
+      const isConfirmed = await confirmInModal(
+        lll('frontend.copyContentElement'),
+        hasChanges ? lll('frontend.confirmCopy.saveAll') : lll('frontend.confirmCopy'),
+        hasChanges ? lll('frontend.confirmCopy.saveAndCopy') : lll('frontend.confirmCopy.copy'),
+        lll('frontend.confirmCopy.cancel'),
+      );
+      if (!isConfirmed) {
         return;
       }
 
@@ -222,8 +287,6 @@ export class VeDropZone extends LitElement {
 
     dataHandlerStore.addCmd(data.table, data.uid, 'move', actionData);
 
-    this.isDragHovering = false; // reset
-
     const firstParent = findFirstParent(['ve-content-element', 've-content-area'], this);
 
     if (!firstParent) {
@@ -236,6 +299,7 @@ export class VeDropZone extends LitElement {
     sourceElement.setAttribute('colPos', this.colPos);
     sourceElement.setAttribute('tx_container_parent', this.tx_container_parent);
     this.sendContentElementMoved(firstParent, sourceElement);
+    sourceElement.showLanding();
 
     switch (firstParent.tagName.toLowerCase()) {
       case 've-content-element':
@@ -250,43 +314,99 @@ export class VeDropZone extends LitElement {
   }
 
   #onDragInProgressChange() {
-    const newValue = this.shouldShow();
-    if (this.show !== newValue) {
-      setTimeout(calculateAllDebounced);
-    }
-    this.show = newValue;
+    this.show = this.shouldShow();
+    this.updatePlacement();
   }
 
-  #updateLabelFit() {
-    const dropArea = this.shadowRoot?.querySelector('.dropArea');
-    if (!dropArea) {
+  /**
+   * Puts the line in the gap again, for example after an image above it loaded. The line is positioned in its
+   * element, so it stays in the gap while the page scrolls.
+   */
+  updatePlacement() {
+    if (!this.show) {
       return;
     }
+    this.placement = this.#place();
+  }
 
-    const dropAreaRect = dropArea.getBoundingClientRect();
-    if (dropAreaRect.width <= 0 || dropAreaRect.height <= 0) {
-      return;
+  /**
+   * @return {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').DropLinePlacement}
+   */
+  #place() {
+    const host = this.getRootNode().host;
+    const hostRect = host.getBoundingClientRect();
+    const origin = this.#getOrigin();
+    const elements = [...this.contentArea.children].filter(isShownContentElement);
+    const rectOf = element => element?.getBoundingClientRect() ?? null;
+
+    if (this.isTop) {
+      return placeLineAtStart(origin, hostRect, rectOf(elements[0]), rectOf(elements[1]));
     }
+    const index = elements.indexOf(host);
+    return placeLineAfter(origin, hostRect, rectOf(elements[index + 1]), rectOf(elements[index - 1]));
+  }
 
-    const icon = this.shadowRoot.querySelector('ve-icon');
-    const iconWidth = icon?.getBoundingClientRect().width || 0;
-    const gap = parseFloat(getComputedStyle(dropArea).columnGap) || 0;
-    const availableWidth = Math.max(0, dropAreaRect.width - iconWidth - gap - DROP_ZONE_LABEL_EDGE_LEEWAY * 2);
+  /**
+   * @return {{left: number, top: number}} the corner of the padding box of the host, the line is positioned in it
+   */
+  #getOrigin() {
+    const host = this.getRootNode().host;
+    const hostRect = host.getBoundingClientRect();
+    return {left: hostRect.left + host.clientLeft, top: hostRect.top + host.clientTop};
+  }
+
+  /**
+   * @return {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/drop-line').DropLinePlacement|null} the
+   *   placement with the shift of a horizontal line, see coincident-lines.js
+   */
+  #getShiftedPlacement() {
+    if (this.placement?.shape !== 'horizontal') {
+      return this.placement;
+    }
+    return {
+      ...this.placement,
+      left: this.placement.left + this.shift.left,
+      top: this.placement.top + this.shift.top,
+      width: this.placement.width - this.shift.left - this.shift.right,
+    };
+  }
+
+  /**
+   * @return {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelFit}
+   */
+  #fitLabel() {
     const variants = this.getLabelVariants();
-    const nextFit = fitDropZoneLabel(variants, {
-      availableWidth,
-      availableHeight: dropAreaRect.height,
-      measureText: (text, fontSize) => this.measureLabelText(text, fontSize),
+    const partsOfText = new Map(variants.map(variant => [getVariantText(variant), variant.parts]));
+    const fit = fitDropZoneLabel(variants, {
+      availableWidth: this.#getLabelMaxWidth() - LABEL.paddingInline * 2,
+      availableHeight: LABEL.fontSize * DROP_ZONE_LABEL_FIT_DEFAULTS.lineHeight,
+      measureText: (text, fontSize) => this.measureLabelParts(partsOfText.get(text), fontSize),
+      maxFontSize: LABEL.fontSize,
+      minFontSize: LABEL.minFontSize,
     });
-
-    if (
-      nextFit.variant !== this.labelFit.variant
-      || nextFit.fontSize !== this.labelFit.fontSize
-      || nextFit.lineCount !== this.labelFit.lineCount
-      || nextFit.hidden !== this.labelFit.hidden
-    ) {
-      this.labelFit = nextFit;
+    if (!fit.hidden) {
+      return fit;
     }
+    // no variant fits: the shortest one is cut
+    return {variant: variants.at(-1).name, fontSize: LABEL.minFontSize, lineCount: 1, hidden: false};
+  }
+
+  /**
+   * @return {number} as wide as a horizontal line, but at least LABEL.minWidth, and not wider than the screen
+   */
+  #getLabelMaxWidth() {
+    const placement = this.#getShiftedPlacement();
+    const lineWidth = placement?.shape === 'vertical' ? 0 : placement?.width ?? 0;
+    const screenWidth = document.documentElement.clientWidth - LABEL.screenMargin * 2;
+    return Math.min(Math.max(lineWidth, LABEL.minWidth), screenWidth);
+  }
+
+  /**
+   * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelPart[]} parts
+   * @return {import('lit').TemplateResult[]}
+   */
+  #renderLabelParts(parts) {
+    return parts.map((part, index) => html`${index > 0 ? ' ' : ''}${part.type === 'value' ? html`<b>${part.text}</b>` : html`<small>${part.text}</small>`}`);
   }
 
   render() {
@@ -294,43 +414,36 @@ export class VeDropZone extends LitElement {
       return html`
         <ve-error text="${this.error}"></ve-error>`;
     }
+    const placement = this.#getShiftedPlacement();
+    const shape = placement?.shape ?? 'horizontal';
     const classes = {
       dropArea: true,
       visible: this.show,
-      isOver: this.isDragHovering,
-      above: this.target >= 0,
+      isTarget: this.isTarget,
+      dimmed: this.isDimmed,
+      [shape]: true,
     };
-
-    const firstParent = findFirstParent(['ve-content-element', 've-content-area'], this);
-    if (firstParent) {
-      firstParent.showElementOverlay = this.isDragHovering;
-    }
+    const position = {
+      left: px(placement?.left),
+      top: px(placement?.top),
+      width: px(placement?.width),
+      height: px(placement?.height),
+    };
 
     const labelParts = this.getVisibleLabelParts();
     const labelStyles = {
       'font-size': `${this.labelFit.fontSize}px`,
       'line-height': `${DROP_ZONE_LABEL_FIT_DEFAULTS.lineHeight}`,
-      '-webkit-line-clamp': this.labelFit.lineCount,
+      'padding-inline': `${LABEL.paddingInline}px`,
+      'max-width': `${this.#getLabelMaxWidth()}px`,
     };
 
     return html`
-      <div class=${classMap(classes)}
-           @dragover="${this._dragOver}"
-           @dragenter="${this._dragEnter}"
-           @dragleave="${this._dragLeave}"
-           @drop="${this._drop}"
-      >
-        <ve-icon name="apps-pagetree-drag-move-into" width="2em"></ve-icon>
-        ${this.labelFit.hidden ?
-          ''
-          : html`
-          <span
-            class="labelText ${this.labelFit.lineCount === 1 ? 'singleLine' : 'multiLine'}"
-            style=${styleMap(labelStyles)}
-          >
-            ${labelParts.map((part, index) => html`${index > 0 ? ' ' : ''}${part.type === 'value' ? html`<b>${part.text}</b>` : html`<small>${part.text}</small>`}`)}
-          </span>
-        `}
+      <div class=${classMap(classes)} style=${styleMap(position)}>
+        ${this.isTarget && !this.labelFit.hidden ?
+          html`
+            <span class="label" style=${styleMap(labelStyles)}>${this.#renderLabelParts(labelParts)}</span>`
+          : ''}
       </div>
     `;
   }
@@ -354,59 +467,121 @@ export class VeDropZone extends LitElement {
       cursor: pointer;
     }
 
+    /* The line in the gap where the dragged element goes (drop-line.js). The lines of all places show while an element
+       is dragged, the line of the target is thicker and has the label. The mouse pointer goes through the lines,
+       drop-targeting.js finds the target. */
     .dropArea {
-      --height: 30px;
+      --_thickness: 2px;
       display: none;
       position: absolute;
-      height: var(--height);
-
-      left: 1px;
-      right: 1px;
-      /*backdrop-filter: invert(100%);*/
-      background-color: rgba(34, 34, 34, 0.8);
-      outline: 1px dashed #666;
-      border-radius: 0.2em;
-      color: #eee;
-
-      gap: 5px;
-      /* text centered*/
-      align-items: center;
-      justify-content: center;
-
       z-index: 10000;
-
-      bottom: calc(var(--height) * -1 + var(--auto-no-overlap-padding, 0px));
+      pointer-events: none;
+      box-sizing: border-box;
+      border-radius: var(--_thickness);
+      opacity: 0.8;
+      transition: opacity 0.15s ease, width 0.15s ease, height 0.15s ease;
 
       &.visible {
-        display: flex;
+        display: block;
       }
 
-      &.isOver {
-        background-color: #3b9e3b;
-        outline: 2px solid #aaa;
+      /* accent and light dashes: one of the two always stands out from the page behind */
+      &.horizontal {
+        height: var(--_thickness);
+        translate: 0 -50%;
+        background: repeating-linear-gradient(in srgb 90deg, var(--ve-accent) 0 6px, var(--_ve-ring-light) 6px 10px);
       }
 
-      &.above {
-        bottom: calc(100% + var(--auto-no-overlap-padding, 0px));
+      &.vertical {
+        width: var(--_thickness);
+        translate: -50% 0;
+        background: repeating-linear-gradient(in srgb 180deg, var(--ve-accent) 0 6px, var(--_ve-ring-light) 6px 10px);
+      }
+
+      /* an empty content area */
+      &.box {
+        min-height: 24px;
+        border: 2px dashed var(--ve-accent);
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--ve-accent) 6%, transparent);
+      }
+
+      /* a spread line lies on the content, see coincident-lines.js: away from the target, it does not look like
+         struck-through text */
+      &.dimmed {
+        opacity: 0.35;
+      }
+
+      /* over the other lines, so that no line crosses its label */
+      &.isTarget {
+        --_thickness: 4px;
+        z-index: 10001;
+        opacity: 1;
+        background: var(--ve-accent);
+        box-shadow: 0 0 0 2px var(--_ve-ring-light);
+      }
+
+      &.box.isTarget {
+        border-style: solid;
+        background: color-mix(in srgb, var(--ve-accent) 14%, transparent);
       }
     }
 
-    .labelText {
-      min-width: 0;
-      max-width: 100%;
+    /* the lines fade in when the drag starts */
+    @starting-style {
+      .dropArea.visible {
+        opacity: 0;
+      }
+    }
+
+    /* on the middle of the line */
+    .label {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      translate: -50% -50%;
+      box-sizing: border-box;
+      width: max-content;
+      padding-block: 3px;
       overflow: hidden;
-      text-align: center;
-      overflow-wrap: anywhere;
-    }
-
-    .labelText.singleLine {
       white-space: nowrap;
       text-overflow: ellipsis;
+      border-radius: 999px;
+      background: var(--ve-accent);
+      color: var(--ve-halo);
+      box-shadow: 0 0 0 2px var(--_ve-ring-light), 0 4px 12px rgba(0, 0, 0, 0.25);
+      animation: label-in 0.15s ease-out;
     }
 
-    .labelText.multiLine {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
+    .label b,
+    .labelProbe b {
+      font-weight: 600;
+    }
+
+    /* measures the text of the label in the font of the page, see measureLabelParts() */
+    .labelProbe {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: max-content;
+      white-space: nowrap;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    @keyframes label-in {
+      from {
+        opacity: 0;
+        scale: 0.9;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dropArea,
+      .label {
+        transition: none;
+        animation: none;
+      }
     }
   `;
 
@@ -417,7 +592,7 @@ export class VeDropZone extends LitElement {
    * @returns {boolean}
    */
   isAnyOfMyParents(table, uid, element = this.parentElement || this.parentNode.host) {
-    if (element instanceof VeDropZone) {
+    if (element.localName === 've-content-element') {
       if (element.table === table && element.uid === uid) {
         return true;
       }
@@ -547,15 +722,19 @@ export class VeDropZone extends LitElement {
   }
 
   /**
-   * @param text {String}
-   * @param fontSize {number}
-   * @return {number}
+   * @param {import('@typo3/visual-editor/Frontend/components/ve-drop-zone/label-fitting').DropZoneLabelPart[]} parts
+   * @param {number} fontSize
+   * @return {number} the width of the text of the label, in the font of the page and with the bold parts
    */
-  measureLabelText(text, fontSize) {
-    this.textMeasureCanvas ??= document.createElement('canvas');
-    const context = this.textMeasureCanvas.getContext('2d');
-    context.font = `${fontSize}px sans-serif`;
-    return context.measureText(text).width;
+  measureLabelParts(parts, fontSize) {
+    if (!this.labelProbe) {
+      this.labelProbe = document.createElement('span');
+      this.labelProbe.className = 'labelProbe';
+      this.shadowRoot.append(this.labelProbe);
+    }
+    this.labelProbe.style.fontSize = `${fontSize}px`;
+    render(this.#renderLabelParts(parts), this.labelProbe);
+    return this.labelProbe.getBoundingClientRect().width;
   }
 }
 

@@ -22,6 +22,12 @@
             <trans-unit id="save.changes">
                 <target>%d Änderungen speichern</target>
             </trans-unit>
+            <trans-unit id="save.succeeded.change">
+                <target>1 Änderung gespeichert</target>
+            </trans-unit>
+            <trans-unit id="save.succeeded.changes">
+                <target>%d Änderungen gespeichert</target>
+            </trans-unit>
             <trans-unit id="save.failed">
                 <target>Fehler beim Speichern</target>
             </trans-unit>
@@ -88,8 +94,23 @@
             <trans-unit id="frontend.confirmCopy.saveAll">
                 <target>Alle Änderungen speichern und Element kopieren?</target>
             </trans-unit>
+            <trans-unit id="frontend.copyContentElement">
+                <target>Inhaltselement kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.copy">
+                <target>Kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.saveAndCopy">
+                <target>Speichern und kopieren</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.cancel">
+                <target>Abbrechen</target>
+            </trans-unit>
             <trans-unit id="frontend.addContentElement">
                 <target>Neuen Inhalt erstellen in</target>
+            </trans-unit>
+            <trans-unit id="frontend.createNewContent">
+                <target>Neuen Inhalt erstellen</target>
             </trans-unit>
             <trans-unit id="frontend.after">
                 <target>nach</target>
@@ -106,11 +127,23 @@
             <trans-unit id="frontend.editContentElement">
                 <target>Inhaltselement bearbeiten</target>
             </trans-unit>
+            <trans-unit id="frontend.hideContentElement">
+                <target>Inhaltselement verbergen</target>
+            </trans-unit>
             <trans-unit id="frontend.showContentElement">
                 <target>Inhaltselement anzeigen</target>
             </trans-unit>
             <trans-unit id="frontend.deleteContentElement">
                 <target>Inhaltselement löschen</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete">
+                <target>Dieses Inhaltselement löschen? Es wird beim Speichern von der Seite entfernt.</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.delete">
+                <target>Löschen</target>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.cancel">
+                <target>Abbrechen</target>
             </trans-unit>
             <trans-unit id="frontend.addContentElementButton">
                 <target>Inhaltselement hinzufügen</target>

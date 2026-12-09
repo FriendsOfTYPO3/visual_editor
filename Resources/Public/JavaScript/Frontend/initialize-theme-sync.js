@@ -18,6 +18,7 @@ const BACKEND_TOKENS = {
   '--ve-button-bg': '--typo3-state-default-bg',
   '--ve-button-color': '--typo3-state-default-color',
   '--ve-button-hover-bg': '--typo3-state-default-hover-bg',
+  '--ve-button-border-color': '--typo3-state-default-border-color',
   '--ve-success': '--typo3-state-success-bg',
 };
 

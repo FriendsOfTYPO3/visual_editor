@@ -17,7 +17,7 @@ This extension provides visual editing features for content elements in TYPO3 CM
 
 | Visual Editor | TYPO3   | PHP       | Support / Development                |
 |---------------|---------|-----------|--------------------------------------|
-| 1.x           | 13 - 14 | 8.2 - 8.5 | features, bugfixes, security updates |
+| 1.x           | 13 - 14 | 8.2 - 8.6 | features, bugfixes, security updates |
 
 ## Installation
 
@@ -43,7 +43,8 @@ This extension provides visual editing features for content elements in TYPO3 CM
 - 👻 **Showing empty fields:** use "show empty" when editable but currently empty fields are hard to see.
 - 🌐 **Multi language edits:** available with TYPO3 v14. Use the "Multi language" view to compare translations side by side, edit visible fields in each preview, and save pending changes together.
 - 🎨 **Changing the appearance:** available with TYPO3 v14. The action bar of a content element has buttons for appearance fields such as the frame or the grid class (see [Appearance fields](#appearance-fields)). Click a button, choose an option, and the element changes immediately. The change is saved with the other changes. A dot in front of a button marks a value that is not saved yet.
-- ↔️ **Moving content:** drag content elements by their handle. Hold Ctrl while dropping to copy instead of moving.
+- ↔️ **Moving content:** drag content elements by their handle. A line shows every place the element can go, and the one nearest to the mouse pointer is the target: you do not have to hit it. Drop the element on its own place to leave it where it is. Hold Ctrl while dropping to copy instead of moving.
+- 🧩 **Containers:** a content element with columns (e.g. EXT:container) has an orange frame and an orange stripe on its action bar. While the mouse pointer or the focus is in it, its columns show a dashed outline and their name.
 - ✍️ **Editing special text characters:** type `&shy;` for a soft hyphen and `&nbsp;` for a non-breaking space. Entity-like text that starts with `&`, such as `&nbsp;`, is shown with `&amp;` while editing so it stays literal text.
 
 ## Template Integration
@@ -376,21 +377,26 @@ If your project defines custom rich-text styles, add the relevant rules to your 
 The edit cues are the rings, frames, tints and buttons that the Visual Editor shows on the page in edit mode.
 They use CSS custom properties. Set these properties in the CSS of your site to change the look of the edit cues.
 
-| Custom property              | Default   | From the backend theme | Changes                                                                       |
-|------------------------------|-----------|------------------------|-------------------------------------------------------------------------------|
-| `--ve-accent`                | `#5432fe` | primary color          | the rings, the frame of a content element, the focus and the tint of a field  |
-| `--ve-halo`                  | `#fff`    | –                      | the light line under the dashes and around a focused field                    |
-| `--ve-success`               | `#3b9e3b` | success color          | the tint and the bar on the left of a changed field                           |
-| `--ve-button-bg`             | `#f7f7f8` | default button         | the background of the action bar of a content element                         |
-| `--ve-button-color`          | `#181718` | default button         | the text and the icons of the action bar                                      |
-| `--ve-button-hover-bg`       | `#e5e4e7` | default button         | the background of a button of the action bar under the mouse pointer          |
-| `--ve-button-radius`         | `3px`     | small button           | the corners of the action bar and its buttons                                 |
-| `--ve-ring-width`            | `2px`     | –                      | the width of the hover ring of a field and of an image                        |
-| `--ve-changed-strength`      | `10%`     | –                      | how strong the tint of a changed field is on a light page                     |
-| `--ve-changed-dark-strength` | `20%`     | –                      | how strong the tint of a changed field is on a dark page                      |
+| Custom property              | Default        | From the backend theme | Changes                                                                      |
+|------------------------------|----------------|------------------------|------------------------------------------------------------------------------|
+| `--ve-accent`                | `#5432fe`      | primary color          | the rings, the frame of a content element, the focus and the tint of a field |
+| `--ve-container-accent`      | `#c2410c`      | –                      | the frame and the action bar stripe of a container, the columns in it        |
+| `--ve-halo`                  | `#fff`         | –                      | the light line under the dashes, around a focused field, the column names    |
+| `--ve-success`               | `#3b9e3b`      | success color          | the tint and the bar on the left of a changed field                          |
+| `--ve-button-bg`             | `#f7f7f8`      | default button         | the background of the action bar and of the button "Create new content"      |
+| `--ve-button-color`          | `#181718`      | default button         | the text and the icons of the action bar and of "Create new content"         |
+| `--ve-button-hover-bg`       | `#e5e4e7`      | default button         | the background of a button under the mouse pointer                           |
+| `--ve-button-border-color`   | `#afadb8`      | default button         | the border of the button "Create new content"                                |
+| `--ve-button-radius`         | `3px`          | small button           | the corners of the action bar, its buttons and "Create new content"          |
+| `--ve-ring-width`            | `2px`          | –                      | the width of the hover ring of a field and of an image                       |
+| `--ve-changed-strength`      | `10%`          | –                      | how strong the tint of a changed field is on a light page                    |
+| `--ve-changed-dark-strength` | `20%`          | –                      | how strong the tint of a changed field is on a dark page                     |
+| `--ve-hidden-background`     | gray stripes   | –                      | the overlay of a hidden content element                                      |
+| `--ve-hidden-filter`         | `saturate(0%)` | –                      | the filter for the page under the overlay of a hidden content element        |
 
 Use a color value for the colors, a length with a unit (also `0px`) for `--ve-button-radius` and `--ve-ring-width`, and a
-percentage for the strengths.
+percentage for the strengths. `--ve-hidden-background` takes a value of the CSS property `background`, and
+`--ve-hidden-filter` a value of `backdrop-filter`. Use `none` to remove them.
 
 The value of a custom property comes from the first of these sources that sets it:
 
@@ -422,6 +428,17 @@ background:
 }
 ```
 
+The overlay of a hidden content element goes away while the mouse pointer is on the element or while the focus is
+visible in it, so the editor can read the content. The badge with the crossed-out eye goes away when the mouse pointer comes
+near it. On a site with black and white images, for example, a light tint can be better than the gray stripes:
+
+```css
+:root {
+  --ve-hidden-background: rgba(255, 255, 255, 0.5);
+  --ve-hidden-filter: none;
+}
+```
+
 The edit cues are only on the page in edit mode. The custom properties do not change anything for the visitors of your
 site, so you can put them into the normal CSS of your site.
 
@@ -429,11 +446,31 @@ Custom properties that start with `--_ve-` are internal. Do not set them: they c
 
 ## Content Security Policy
 
-Outside of edit mode, the Visual Editor does not change the Content Security Policy of the frontend.
-In edit mode, it adjusts the policy for CKEditor:
+Outside of edit mode, the Visual Editor does not change the Content Security Policy (CSP) of the site.
+In edit mode, it adds to the policy only what the editor needs:
 
-- `style-src` (and `style-src-attr`, if present) allow `'self'` and `'unsafe-inline'` instead of nonces.
-- If the site uses hashes (TYPO3 v14), nonces are used instead.
+| Directive                              | Change in edit mode                                                                                            |
+|----------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `script-src`, `script-src-elem`        | Gets `'self'` and the nonce. The nonces, hashes and `'strict-dynamic'` of the site stay. No `'unsafe-inline'`. |
+| `style-src`, `style-src-elem`          | Gets `'self'` and `'unsafe-inline'`. The Visual Editor removes the nonces and hashes from these directives.    |
+| `style-src-attr`                       | Gets `'unsafe-inline'`. The Visual Editor removes the nonces and hashes from this directive.                   |
+| `img-src`                              | Gets `'self'` and `data:`.                                                                                     |
+| `font-src`, `connect-src`              | Gets `'self'`.                                                                                                 |
+| `frame-ancestors`                      | Gets `'self'`, so that the backend can show the page in its iframe.                                            |
+| `trusted-types`                        | Gets the policy names `lit-html` (Lit) and `ckeditor5` (CKEditor 5).                                           |
+| `require-trusted-types-for`, `sandbox` | The Visual Editor removes these directives.                                                                    |
+| All other directives                   | No change.                                                                                                     |
+
+- The Visual Editor adds sources to a directive only if the policy restricts this directive, directly or through its fallback directive (for example `default-src`).
+  Thus edit mode does not add a restriction that the site does not have.
+- Only the style directives become less strict.
+  CKEditor 5 and Lit write inline styles, and these styles cannot have a nonce or a hash.
+  Browsers ignore `'unsafe-inline'` if the directive also has a nonce or a hash, thus the Visual Editor removes them from the style directives.
+- Scripts keep their nonces and hashes.
+  Edit mode needs only a backend login and the `editMode` parameter.
+  Thus an injected script in the content must not run with the session of the backend user.
+- Edit mode always uses nonces, also if the site uses hashes (`useHash`, TYPO3 v14).
+  The inline scripts of the editor get the nonce, and the script hashes of the site stay in the policy.
 
 Requesting a page with `editMode` but without a backend login returns a hint page with status 401 and a link to the backend login.
 It is thrown as an `ImmediateResponseException`, so middlewares that wrap the middleware of the Visual Editor do not get a response: if your own middleware adds headers to every frontend response, e.g. security headers, catch `ImmediateResponseException` there and add the headers to its response.

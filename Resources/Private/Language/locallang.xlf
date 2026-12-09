@@ -22,6 +22,12 @@
             <trans-unit id="save.changes">
                 <source>Save %d changes</source>
             </trans-unit>
+            <trans-unit id="save.succeeded.change">
+                <source>1 change saved</source>
+            </trans-unit>
+            <trans-unit id="save.succeeded.changes">
+                <source>%d changes saved</source>
+            </trans-unit>
             <trans-unit id="save.failed">
                 <source>Error while saving</source>
             </trans-unit>
@@ -83,13 +89,28 @@
                 <source>Only digits, a decimal separator and a leading minus sign are allowed.</source>
             </trans-unit>
             <trans-unit id="frontend.confirmCopy">
-                <source>copy the element?</source>
+                <source>Copy the element?</source>
             </trans-unit>
             <trans-unit id="frontend.confirmCopy.saveAll">
                 <source>Save all changes, and copy the element?</source>
             </trans-unit>
+            <trans-unit id="frontend.copyContentElement">
+                <source>Copy content element</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.copy">
+                <source>Copy</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.saveAndCopy">
+                <source>Save and copy</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmCopy.cancel">
+                <source>Cancel</source>
+            </trans-unit>
             <trans-unit id="frontend.addContentElement">
-                <source>Create new Content in</source>
+                <source>Create new content in</source>
+            </trans-unit>
+            <trans-unit id="frontend.createNewContent">
+                <source>Create new content</source>
             </trans-unit>
             <trans-unit id="frontend.after">
                 <source>after</source>
@@ -106,11 +127,23 @@
             <trans-unit id="frontend.editContentElement">
                 <source>Edit content element</source>
             </trans-unit>
+            <trans-unit id="frontend.hideContentElement">
+                <source>Hide content element</source>
+            </trans-unit>
             <trans-unit id="frontend.showContentElement">
                 <source>Show content element</source>
             </trans-unit>
             <trans-unit id="frontend.deleteContentElement">
                 <source>Delete content element</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete">
+                <source>Delete this content element? It is removed from the page when you save.</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.delete">
+                <source>Delete</source>
+            </trans-unit>
+            <trans-unit id="frontend.confirmDelete.cancel">
+                <source>Cancel</source>
             </trans-unit>
             <trans-unit id="frontend.addContentElementButton">
                 <source>Add content element</source>

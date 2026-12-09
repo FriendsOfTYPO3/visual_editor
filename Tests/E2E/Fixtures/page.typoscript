@@ -1,0 +1,34 @@
+lib.content = CONTENT
+lib.content {
+  table = tt_content
+  select {
+    orderBy = sorting
+    where = {#colPos} = 0
+  }
+}
+
+tt_content = CASE
+tt_content {
+  key.field = CType
+  default = FLUIDTEMPLATE
+  default {
+    templateName = ContentElement
+    templateRootPaths.10 = EXT:visual_editor/Tests/E2E/Fixtures/Templates/
+    dataProcessing.10 = record-transformation
+  }
+}
+
+page = PAGE
+page {
+  10 = FLUIDTEMPLATE
+  10 {
+    templateName = Page
+    templateRootPaths.10 = EXT:visual_editor/Tests/E2E/Fixtures/Templates/
+    partialRootPaths.10 = EXT:visual_editor/Tests/E2E/Fixtures/Partials/v13/
+  }
+}
+
+# TYPO3 v14 renamed the argument "useNonce" of f:asset.script to "csp"
+[compatVersion("14.0")]
+  page.10.partialRootPaths.10 = EXT:visual_editor/Tests/E2E/Fixtures/Partials/v14/
+[end]
