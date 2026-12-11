@@ -6,10 +6,15 @@ namespace TYPO3\CMS\VisualEditor\Backend\Controller;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Throwable;
 use TYPO3\CMS\Backend\Attribute\AsController;
+use TYPO3\CMS\Core\Crypto\Random;
+use TYPO3\CMS\Core\DataHandling\Model\CorrelationId;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\VisualEditor\Service\DataHandlerService;
+use TYPO3\CMS\VisualEditor\SysHistory\SysHistoryCombiner;
 
 use function array_keys;
 use function implode;
@@ -20,6 +25,9 @@ final readonly class PersistenceController
 {
     public function __construct(
         private DataHandlerService $dataHandlerService,
+        private SysHistoryCombiner $sysHistoryCombiner,
+        private Random $randomGenerator,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -44,10 +52,18 @@ final readonly class PersistenceController
         }
 
         $GLOBALS['TYPO3_REQUEST'] = $request;
-        $errorLog = $this->dataHandlerService->run($data, []);
+        $correlationId = CorrelationId::forScope($this->randomGenerator->generateRandomBase64String(32))
+            ->withAspects(SysHistoryCombiner::CORRELATION_ASPECT);
+        $errorLog = $this->dataHandlerService->run($data, [], $correlationId);
 
         foreach ($cmdArray as $cmd) {
-            $errorLog = [...$errorLog, ...$this->dataHandlerService->run([], $cmd)];
+            $errorLog = [...$errorLog, ...$this->dataHandlerService->run([], $cmd, $correlationId)];
+        }
+
+        try {
+            $this->sysHistoryCombiner->combine($data, $cmdArray);
+        } catch (Throwable $throwable) {
+            $this->logger->error('Could not combine the sys_history entries of the save', ['exception' => $throwable]);
         }
 
         if ($errorLog) {
