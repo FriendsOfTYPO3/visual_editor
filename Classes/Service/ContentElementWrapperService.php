@@ -10,7 +10,7 @@ use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Domain\Record;
 use TYPO3\CMS\Core\Domain\RecordFactory;
 use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
-use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
+use TYPO3\CMS\Core\Schema\Field\FieldTypeInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3Fluid\Fluid\Core\ViewHelper\TagBuilder;
 use UnexpectedValueException;
@@ -21,7 +21,7 @@ final readonly class ContentElementWrapperService
     public function __construct(
         private RecordFactory $recordFactory,
         private EditModeService $editModeService,
-        private TcaSchemaFactory $tcaSchema,
+        private RecordSchemaResolver $recordSchemaResolver,
         private LocalizationService $localizationService,
     ) {
     }
@@ -54,18 +54,9 @@ final readonly class ContentElementWrapperService
             throw new UnexpectedValueException('Record array must be a ' . Record::class, 1772465047);
         }
 
-        $schema = $this->tcaSchema->get($record->getFullType());
-
-        $hiddenFieldType = $schema->getCapability(TcaSchemaCapability::RestrictionDisabledField);
-        $hiddenFieldName = $hiddenFieldType->getFieldName();
-        if (
-            $schema->getField($hiddenFieldName)->supportsAccessControl() && !$beUser->check(
-                'non_exclude_fields',
-                $record->getMainType() . ':' . $hiddenFieldName,
-            )
-        ) {
-            $hiddenFieldName = ''; // user has no access to hidden field
-        }
+        $schema = $this->recordSchemaResolver->getSchemaForField($record, TcaSchemaCapability::RestrictionDisabledField);
+        $hiddenField = $schema->getCapability(TcaSchemaCapability::RestrictionDisabledField)->getField();
+        $hiddenFieldName = $this->canEditField($hiddenField, $record, $beUser) ? $hiddenField->getName() : '';
 
         $tag = GeneralUtility::makeInstance(TagBuilder::class, 've-content-element', $content);
         $tag->forceClosingTag(true);
@@ -99,6 +90,15 @@ final readonly class ContentElementWrapperService
         }
 
         return $tag->render();
+    }
+
+    private function canEditField(FieldTypeInterface $field, Record $record, BackendUserAuthentication $beUser): bool
+    {
+        if (!$field->supportsAccessControl()) {
+            return true;
+        }
+
+        return $beUser->check('non_exclude_fields', $record->getMainType() . ':' . $field->getName());
     }
 
     private function getContentTypeLabel(Record $record): string

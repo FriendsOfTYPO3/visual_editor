@@ -1,0 +1,14 @@
+page = PAGE
+page {
+  10 = CONTENT
+  10 {
+    table = tt_content
+    select.orderBy = sorting
+    renderObj = FLUIDTEMPLATE
+    renderObj {
+      file = EXT:visual_editor/Tests/Functional/ViewHelpers/Render/Fixtures/record_type_without_definition.html
+      dataProcessing.10 = record-transformation
+      stdWrap.wrapContentElementsWithVeWrapper = 1
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+	"name": "typo3tests/record-type-without-definition",
+	"type": "typo3-cms-extension",
+	"description": "Gives tt_content a default type for record types without own definition",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "*@dev"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "record_type_without_definition",
+			"version": "1.0.0",
+			"Package": {
+				"providesPackages": {}
+			}
+		}
+	}
+}

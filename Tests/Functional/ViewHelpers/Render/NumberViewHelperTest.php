@@ -105,6 +105,30 @@ final class NumberViewHelperTest extends FunctionalTestCase
         ];
     }
 
+    /**
+     * @param array<string, mixed> $row
+     */
+    #[Test]
+    #[DataProvider('fieldOfMainSchemaDataProvider')]
+    public function fieldOfMainSchemaIsRenderedForVisitors(array $row): void
+    {
+        $result = $this->renderTemplate("{record -> ve:render.number(field: 'tx_ve_integer')}", $row);
+
+        self::assertInstanceOf(Input::class, $result);
+        self::assertSame('42', $result->getHtml());
+    }
+
+    public static function fieldOfMainSchemaDataProvider(): Generator
+    {
+        // The core TCA of tt_content has no type "0", and its type "1" has no fields.
+        yield 'record type without definition' => [
+            'row' => ['CType' => 'custom', 'tx_ve_integer' => 42],
+        ];
+        yield 'field that the record type does not have' => [
+            'row' => ['CType' => 'textmedia', 'tx_ve_integer' => 42],
+        ];
+    }
+
     #[Test]
     public function nonNumberFieldThrowsException(): void
     {
