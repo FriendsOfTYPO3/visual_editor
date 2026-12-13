@@ -57,7 +57,7 @@ export class VeShowHiddenToggle extends LitElement {
   render() {
     return html`
       <typo3-backend-icon identifier="${this.active ? 'actions-toggle-on' : 'actions-toggle-off'}" size="small"></typo3-backend-icon>
-      ${this.label}
+      <span class="d-none d-md-inline">${this.label}</span>
     `;
   }
 

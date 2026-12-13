@@ -31,6 +31,7 @@ final class E2eInstanceTest extends FunctionalTestCase
         'default' => ['rootPageId' => 1, 'typoScript' => 'nonce.typoscript'],
         'nonce' => ['rootPageId' => 2, 'typoScript' => 'nonce.typoscript'],
         'hash' => ['rootPageId' => 3, 'typoScript' => 'hash.typoscript'],
+        'languages' => ['rootPageId' => 4, 'typoScript' => 'nonce.typoscript'],
     ];
 
     protected array $coreExtensionsToLoad = [

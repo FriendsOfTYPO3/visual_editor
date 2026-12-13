@@ -1,0 +1,25 @@
+/**
+ * The header of the backend module on a small screen, below the breakpoint "md" of Bootstrap.
+ * There, the buttons show only their icon. The left column does not keep its own rows: its groups of buttons
+ * share the rows with the right column. Thus all buttons fit in two rows.
+ * TYPO3 v14 uses the classes .module-docheader-buttons and .module-docheader-column.
+ * TYPO3 v13 uses the classes .module-docheader-bar-buttons and .module-docheader-bar-column-*.
+ */
+@media (max-width: 767.98px) {
+  .module-docheader-buttons > .module-docheader-column-grow,
+  .module-docheader-buttons > .module-docheader-column-grow > .btn-toolbar,
+  .module-docheader-bar-buttons > .module-docheader-bar-column-left,
+  .module-docheader-bar-buttons > .module-docheader-bar-column-left > .btn-toolbar {
+    display: contents;
+  }
+
+  .module-docheader-buttons,
+  .module-docheader-bar-buttons {
+    justify-content: flex-start;
+  }
+
+  .module-docheader-buttons > .module-docheader-column:last-child,
+  .module-docheader-bar-buttons > .module-docheader-bar-column-right {
+    margin-inline-start: auto;
+  }
+}

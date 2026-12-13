@@ -1,7 +1,8 @@
-import {css, html, LitElement} from 'lit';
+import {html, LitElement} from 'lit';
 import {onMessageDebounced} from '@typo3/visual-editor/Shared/iframe-messaging';
 import {autoSaveActive} from '@typo3/visual-editor/Shared/local-stores';
 import {VeBackendSaveButton} from '@typo3/visual-editor/Backend/components/ve-backend-save-button';
+import {buttonLabelStyles} from '@typo3/visual-editor/Backend/components/button-label-styles';
 
 /**
  * @extends {HTMLElement}
@@ -69,7 +70,7 @@ export class VeAutoSaveToggle extends LitElement {
     const icon = this.active ? 'actions-toggle-on' : 'actions-toggle-off';
     return html`
       <typo3-backend-icon identifier="${icon}" size="small"></typo3-backend-icon>
-      ${(this.label)}`;
+      <span class="label">${this.label}</span>`;
   }
 
   #onEditorStateMessage({count, invalidCount}) {
@@ -111,10 +112,7 @@ export class VeAutoSaveToggle extends LitElement {
     this.#onClick(e);
   }
 
-  static styles = css`
-    :host {
-    }
-  `;
+  static styles = buttonLabelStyles;
 }
 
 customElements.define('ve-auto-save-toggle', VeAutoSaveToggle);
