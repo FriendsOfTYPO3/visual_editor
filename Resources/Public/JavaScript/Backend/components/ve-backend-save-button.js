@@ -1,10 +1,11 @@
-import {css, html, LitElement} from 'lit';
+import {html, LitElement} from 'lit';
 import {lll} from '@typo3/core/lit-helper.js';
 import Notification from '@typo3/backend/notification.js';
 import {onMessage, sendMessage} from '@typo3/visual-editor/Shared/iframe-messaging';
 import {useDataHandler} from '@typo3/visual-editor/Backend/use-data-handler';
 import {reloadAllChildFrames} from '@typo3/visual-editor/Backend/reload-all-child-frames';
 import {aggregateEditorStates} from '@typo3/visual-editor/Backend/aggregate-editor-states';
+import {buttonLabelStyles} from '@typo3/visual-editor/Backend/components/button-label-styles';
 
 /**
  * @type {Map<string, {data: Object, cmdArray: Object[], invalidFields: Object, count: number, invalidCount: number}>}
@@ -91,7 +92,7 @@ export class VeBackendSaveButton extends LitElement {
     const icon = this.hasInvalidFields ? 'actions-exclamation-circle-alt' : 'actions-save';
     return html`
       <typo3-backend-icon identifier="${icon}" size="small"></typo3-backend-icon>
-      ${label}
+      <span class="label">${label}</span>
     `;
   }
 
@@ -195,10 +196,7 @@ export class VeBackendSaveButton extends LitElement {
     return this.isInteractionDisabled || this.hasInvalidFields;
   }
 
-  static styles = css`
-    :host {
-    }
-  `;
+  static styles = buttonLabelStyles;
 }
 
 customElements.define('ve-backend-save-button', VeBackendSaveButton);

@@ -55,7 +55,7 @@ export class VeSpotlightToggle extends LitElement {
   render() {
     return html`
       <typo3-backend-icon identifier="${this.active ? 'actions-lightbulb-on' : 'actions-lightbulb'}" size="small"></typo3-backend-icon>
-      ${this.label}
+      <span class="d-none d-md-inline">${this.label}</span>
     `;
   }
 
