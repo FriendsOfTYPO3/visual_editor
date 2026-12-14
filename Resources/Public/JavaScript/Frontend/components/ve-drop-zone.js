@@ -450,11 +450,10 @@ export class VeDropZone extends LitElement {
 
   static styles = css`
     :host {
-      display: block;
-      /* do not interfere with the grid of the parent */
-      grid-column: 1 / -1;
-      grid-row: 1 / -1;
-      order: 100000;
+      /* No box: the content element takes the layout of the child that it replaces, for example a grid or a flex box.
+         A box of the drop zone would be an item of that layout and move the items of the site. The lines are
+         positioned in the padding box of the content element or the content area, see #getOrigin(). */
+      display: contents;
     }
 
     .add-button {

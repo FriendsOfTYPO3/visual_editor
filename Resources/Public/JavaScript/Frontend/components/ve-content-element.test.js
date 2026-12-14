@@ -1513,6 +1513,52 @@ test('ve-content-element puts its frame on the border of the element', async () 
 });
 
 /**
+ * The positions of the parts of the content, relative to their parent: before the components are defined, this is the
+ * single child of the content element, after it the content element, which replaces the child.
+ *
+ * @param {import('playwright').Page} page
+ * @returns {Promise<number[][]>}
+ */
+async function getPositionsOfParts(page) {
+  return page.evaluate(async () => {
+    await document.getElementById('element').updateComplete;
+    const parts = [...document.querySelectorAll('.part')];
+    const parent = parts[0].parentElement.getBoundingClientRect();
+    return parts.map((part) => {
+      const rect = part.getBoundingClientRect();
+      return [rect.x - parent.x, rect.y - parent.y, rect.width, rect.height].map(Math.round);
+    });
+  });
+}
+
+// the layouts of the single child, which the content element takes when it replaces the child
+for (const [layout, style] of [
+  ['a grid with rows', 'display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 300px auto;'],
+  ['a grid with a gap and without rows', 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;'],
+  ['a grid that adds columns', 'display: grid; grid-auto-flow: column; grid-auto-columns: 200px;'],
+  ['a flex box with space between its items', 'display: flex; justify-content: space-between;'],
+]) {
+  test(`ve-content-element keeps the positions of its content in ${layout}`, async () => {
+    const page = await browser.newPage({viewport: {width: 800, height: 600}});
+    await serve(page, `
+      <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+        <ve-content-element id="element" table="tt_content" uid="1" pid="1" colPos="0" elementName="Products" canModifyRecord canBeMoved>
+          <section style="${style}">
+            ${'<div class="part" style="width: 150px; height: 50px;"></div>'.repeat(3)}
+          </section>
+        </ve-content-element>
+      </ve-content-area>`);
+    await page.goto('http://content-element.test/');
+    const positionsWithoutVisualEditor = await getPositionsOfParts(page);
+
+    await importDragAndDrop(page.mainFrame());
+
+    assert.deepEqual(await getPositionsOfParts(page), positionsWithoutVisualEditor);
+    await page.close();
+  });
+}
+
+/**
  * Clicks the delete button of the content element and returns the question of the modal.
  *
  * @param {import('playwright').Page} page
