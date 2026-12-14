@@ -17,3 +17,6 @@
 ,5,3,256,"text","Editable header","<p>Rich <strong>text</strong></p>",0,0,0,0
 ,6,3,512,"html","Injected script","<script>window.__injectedScript = true;</script><img src=""/e2e-missing-image.gif"" alt="""" onerror=""window.__injectedHandler = true;"">",0,0,0,0
 ,7,4,256,"text","Editable header","<p>Rich <strong>text</strong></p>",0,0,0,0
+"sys_registry"
+,"uid","entry_namespace","entry_key","entry_value"
+,1,"core","formProtectionSessionToken:1","s:9:""e2e-token"";"
