@@ -16,6 +16,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Page\PageInformation;
 use TYPO3\CMS\VisualEditor\BackwardsCompatibility\ContentArea;
 use TYPO3\CMS\VisualEditor\BackwardsCompatibility\Event\RenderContentAreaEvent;
+use TYPO3\CMS\VisualEditor\Service\ContainerParentResolver;
 use TYPO3\CMS\VisualEditor\Service\EditModeService;
 use TYPO3\CMS\VisualEditor\Service\LocalizationService;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
@@ -33,9 +34,9 @@ use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
  *    </f:mark.contentArea>
  *  ```
  *  ```
- *    <f:mark.contentArea colPos="3" txContainerParent="{record.tx_container_parent}">
- *        <f:for each="{children_200}" as="record">
- *            {record.renderedContent -> f:format.raw()}
+ *    <f:mark.contentArea colPos="200" txContainerParent="{record.uid}">
+ *        <f:for each="{children_200}" as="element">
+ *            {element.renderedContent -> f:format.raw()}
  *        </f:for>
  *    </f:mark.contentArea>
  *  ```
@@ -49,6 +50,7 @@ final class ContentAreaViewHelper extends AbstractViewHelper
         private readonly EditModeService $editModeService,
         private readonly LocalizationService $localizationService,
         private readonly Typo3Version $typo3Version,
+        private readonly ContainerParentResolver $containerParentResolver,
     ) {
     }
 
@@ -57,7 +59,7 @@ final class ContentAreaViewHelper extends AbstractViewHelper
         parent::initializeArguments();
         $this->registerArgument('colPos', 'int', 'The colPos number', true);
         // this class is a 100% copy of the core ContentAreaViewHelper, it is here for adding the tx_container_parent argument and making it available for TYPO3 13
-        $this->registerArgument('txContainerParent', 'int', 'if you have EXT:container you need to add record.tx_container_parent', false, 0);
+        $this->registerArgument('txContainerParent', 'int', 'EXT:container: the uid of the container record, for example {record.uid}', false, 0);
     }
 
     public function render(): string
@@ -106,7 +108,7 @@ final class ContentAreaViewHelper extends AbstractViewHelper
             return new ContentArea(
                 colPos: $colPos,
                 name: $name,
-                tx_container_parent: $txContainerParent,
+                tx_container_parent: $this->containerParentResolver->resolve($row),
                 allowedContentTypes: $allowedContentTypes,
                 disallowedContentTypes: $disallowedContentTypes,
             );

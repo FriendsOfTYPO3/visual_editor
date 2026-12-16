@@ -1,0 +1,19 @@
+{
+	"name": "typo3tests/container-columns",
+	"type": "typo3-cms-extension",
+	"description": "Registers a container with two columns for EXT:container",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"b13/container": "*",
+		"typo3/cms-core": "*@dev"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "container_columns",
+			"version": "1.0.0",
+			"Package": {
+				"providesPackages": {}
+			}
+		}
+	}
+}
