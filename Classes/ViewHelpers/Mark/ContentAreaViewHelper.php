@@ -59,7 +59,7 @@ final class ContentAreaViewHelper extends AbstractViewHelper
         parent::initializeArguments();
         $this->registerArgument('colPos', 'int', 'The colPos number', true);
         // this class is a 100% copy of the core ContentAreaViewHelper, it is here for adding the tx_container_parent argument and making it available for TYPO3 13
-        $this->registerArgument('txContainerParent', 'int', 'if you have EXT:container you need to add record.tx_container_parent', false, 0);
+        $this->registerArgument('txContainerParent', 'int', 'EXT:container: the uid of the container record, for example {record.uid}', false, 0);
     }
 
     public function render(): string
