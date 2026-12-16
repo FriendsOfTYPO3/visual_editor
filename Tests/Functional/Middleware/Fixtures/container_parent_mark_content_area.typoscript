@@ -1,0 +1,6 @@
+tt_content.container-2cols = FLUIDTEMPLATE
+tt_content.container-2cols {
+  file = EXT:visual_editor/Tests/Functional/Middleware/Fixtures/container_parent_mark_content_area.html
+  dataProcessing.10 = record-transformation
+  dataProcessing.20 = B13\Container\DataProcessing\ContainerProcessor
+}

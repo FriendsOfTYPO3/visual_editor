@@ -1,0 +1,7 @@
+<h2>{data.header}</h2>
+<f:mark.contentArea colPos="200" txContainerParent="{record.uid}">
+    <f:for each="{children_200}" as="element">{element.renderedContent -> f:format.raw()}</f:for>
+</f:mark.contentArea>
+<f:mark.contentArea colPos="201" txContainerParent="{record.uid}">
+    <f:for each="{children_201}" as="element">{element.renderedContent -> f:format.raw()}</f:for>
+</f:mark.contentArea>

@@ -2068,6 +2068,44 @@ test('ve-content-element moves into the column of a container under the mouse, a
   await page.close();
 });
 
+// in a workspace or in a translation, the uid of the container is not the uid in tx_container_parent of its column:
+// tx_container_parent is the uid of the live record in the default language
+const elementsWithTranslatedContainer = `
+  <div style="margin: 50px; width: 500px;">
+    <ve-content-area id="area" colPos="0" columnName="Main" target="1">
+      ${draggableElement(1)}
+      <ve-content-element id="tt_content:12" table="tt_content" uid="12" scrollPositionId="tt_content:2" pid="1" colPos="0" CType="container" elementName="Container" canModifyRecord style="display: block; padding: 20px;">
+        <p style="margin: 0;">Container</p>
+        <ve-content-area id="inner" colPos="200" columnName="Inner" target="1" tx_container_parent="2">
+          <ve-content-element id="tt_content:13" table="tt_content" uid="13" pid="1" colPos="200" tx_container_parent="2" CType="text" elementName="Text 13" canModifyRecord canBeMoved style="display: block; height: 80px;">
+            <p style="margin: 0;">Text 13</p>
+          </ve-content-element>
+        </ve-content-area>
+      </ve-content-element>
+    </ve-content-area>
+  </div>`;
+
+test('ve-drop-zone in the column of a container finds the container also when its uid is not tx_container_parent', async () => {
+  const page = await openPageWithDragAndDrop(elementsWithTranslatedContainer);
+
+  const dropZones = await page.evaluate(async () => {
+    // the start of the column of the container, and the line after the element in it
+    const hosts = [document.getElementById('inner'), document.getElementById('tt_content:13')];
+    const dropZones = hosts.map(host => host.shadowRoot.querySelector('ve-drop-zone'));
+    await Promise.all(dropZones.map(dropZone => dropZone.updateComplete));
+    return dropZones.map(dropZone => ({
+      values: dropZone.getLabelVariants()[0].parts.filter(part => part.type === 'value').map(part => part.text),
+      containerScrollPositionId: dropZone.getContainerScrollPositionId(),
+    }));
+  });
+
+  assert.deepEqual(dropZones, [
+    {values: ['Container', 'Inner'], containerScrollPositionId: 'tt_content:2'},
+    {values: ['Text 13', 'Container', 'Inner'], containerScrollPositionId: 'tt_content:2'},
+  ]);
+  await page.close();
+});
+
 test('ve-drop-zone hides the drop lines in the container the editor drags', async () => {
   const page = await openPageWithDragAndDrop(elementsWithContainer);
 
