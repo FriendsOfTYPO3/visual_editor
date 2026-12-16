@@ -1,6 +1,6 @@
 {
   "name": "friendsoftypo3/visual-editor",
-  "description": "TYPO3 CMS Visual Editor - Brings a modern WYSIWYG editing experience to TYPO3 CMS.",
+  "description": "TYPO3 CMS Visual Editor lets backend users edit text and content elements directly in the page, in TYPO3 v13.4 and v14.3.",
   "license": [
     "GPL-2.0-or-later"
   ],
@@ -9,11 +9,13 @@
     "typo3 cms",
     "typo3",
     "cms",
-    "core",
     "extension",
     "visual",
     "editor",
     "visual editor",
+    "visual editing",
+    "frontend editing",
+    "inline editing",
     "wysiwyg"
   ],
   "require": {
