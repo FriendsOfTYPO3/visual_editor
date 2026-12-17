@@ -1,0 +1,15 @@
+"be_users"
+,"uid","pid","tstamp","username","password","admin","disable","starttime","endtime","options","crdate","workspace_perms","deleted","TSconfig","lastlogin","workspace_id"
+,1,0,1366642540,"admin","$1$tCrlLajZ$C0sikFQQ3SWaFAZ1Me0Z/1",1,0,0,0,0,1366642540,1,0,,1371033743,0
+,2,0,1366642540,"editor","$1$tCrlLajZ$C0sikFQQ3SWaFAZ1Me0Z/1",1,0,0,0,0,1366642540,1,0,,1371033743,0
+"pages"
+,"uid","pid","title","doktype","is_siteroot","deleted","hidden","perms_everybody","slug","sys_language_uid","l10n_parent"
+,1,0,"Root",1,1,0,0,15,"/",0,0
+"sys_workspace"
+,"uid","pid","title","deleted"
+,1,0,"Workspace",0
+"tt_content"
+,"uid","pid","sorting","CType","header","hidden","deleted","colPos","sys_language_uid","l18n_parent","t3ver_oid","t3ver_wsid","t3ver_state"
+,1,1,256,"text","A",0,0,0,0,0,0,0,0
+,2,1,512,"text","B",0,0,0,0,0,0,0,0
+,3,1,256,"text","A translated",0,0,0,1,1,0,0,0
